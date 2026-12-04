@@ -2637,6 +2637,23 @@
           return this.isCycleExpiredOnDate(this.getTodayISO());
         },
 
+        // Retorna a data mais recente (estritamente anterior a dateStr) em que a matéria foi registrada
+        getLastStudiedDateBefore(matNome, dateStr) {
+          if (!matNome || !dateStr) return null;
+          let latestDate = null;
+          for (const q of this.questoes) {
+            if (!q.data || q.data >= dateStr) continue;
+            if (this.isSameMateria(matNome, q.materia)) {
+              if (!latestDate || q.data > latestDate) {
+                latestDate = q.data;
+              }
+            }
+          }
+          return latestDate;
+        },
+
+        // Considera a recorrência a partir do último estudo registrado da matéria;
+        // se não houver registro anterior, fica elegível a partir da data de início do ciclo.
         getSubjectsForDate(dateStr) {
           if (!this.studyCycle.enabled || !Array.isArray(this.studyCycle.selectedMaterias) || this.studyCycle.selectedMaterias.length === 0) {
             return [];
@@ -2644,15 +2661,22 @@
           if (!dateStr || this.isCycleExpiredOnDate(dateStr)) return [];
 
           const startStr = this.studyCycle.startDate || this.getTodayISO();
-          const startDate = new Date(startStr + 'T00:00:00');
-          const targetDate = new Date(dateStr + 'T00:00:00');
-          const diffDays = Math.floor((targetDate - startDate) / 86400000);
-          if (diffDays < 0) return [];
+          if (dateStr < startStr) return [];
 
-          return this.studyCycle.selectedMaterias.filter((mName, idx) => {
+          const targetDate = new Date(dateStr + 'T00:00:00');
+
+          return this.studyCycle.selectedMaterias.filter((mName) => {
             const interval = this.getSubjectCycleInterval(mName);
-            const offset = idx % interval;
-            return ((diffDays - offset) % interval) === 0;
+            const lastStudiedStr = this.getLastStudiedDateBefore(mName, dateStr);
+
+            if (lastStudiedStr) {
+              const lastDate = new Date(lastStudiedStr + 'T00:00:00');
+              const daysSinceLastStudy = Math.round((targetDate - lastDate) / 86400000);
+              return daysSinceLastStudy >= interval;
+            }
+
+            // Sem registro anterior: entra a partir do início do ciclo
+            return dateStr >= startStr;
           });
         },
 
@@ -2699,7 +2723,6 @@
               targetDate: checkDate
             };
           } else if (this.cycleOffScheduleAlert.active && registeredMateria && scheduled.some(s => this.isSameMateria(s, registeredMateria) && this.isSubjectStudiedOnDate(s, checkDate))) {
-            // Reavalia se ainda sobrou alguma matéria pendente prevista
             if (pending.length === 0) {
               this.cycleOffScheduleAlert = { active: false, studiedMateria: '', targetDate: '' };
             }
