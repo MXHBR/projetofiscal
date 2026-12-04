@@ -2342,12 +2342,14 @@
         quickSearchQuery: '',
         showDailySubjectsPopup: false,
 
-        // Configuração do Ciclo de Estudo
+        // Configuração do Ciclo de Estudo (priorizando o intervalo de revisão de cada matéria)
         showStudyCycleModal: false,
         studyCycle: {
           enabled: false,
           startDate: new Date().toISOString().split('T')[0],
           endDate: '',
+          microcycleDays: 7,
+          maxSubjectsPerDay: 3,
           defaultIntervalDays: 7,
           selectedMaterias: [],
           customIntervals: {}
@@ -2356,6 +2358,8 @@
           enabled: false,
           startDate: new Date().toISOString().split('T')[0],
           endDate: '',
+          microcycleDays: 7,
+          maxSubjectsPerDay: 3,
           defaultIntervalDays: 7,
           selectedMaterias: [],
           customIntervals: {}
@@ -2476,6 +2480,12 @@
           return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         },
 
+        addDaysToISO(dateStr, days) {
+          const d = new Date(dateStr + 'T00:00:00');
+          d.setDate(d.getDate() + days);
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        },
+
         // ==================== FILTRO DE BUSCA RÁPIDA ====================
         onQuickSearchInput() {
           this.materiaSearchQuery = this.quickSearchQuery;
@@ -2544,6 +2554,8 @@
             enabled: this.studyCycle.selectedMaterias.length > 0 ? true : !!this.studyCycle.enabled,
             startDate: this.studyCycle.startDate || this.getTodayISO(),
             endDate: this.studyCycle.endDate || '',
+            microcycleDays: Math.max(1, Number(this.studyCycle.microcycleDays) || 7),
+            maxSubjectsPerDay: Math.max(1, Number(this.studyCycle.maxSubjectsPerDay) || 3),
             defaultIntervalDays: Math.max(1, Number(this.studyCycle.defaultIntervalDays) || 7),
             selectedMaterias: [...(this.studyCycle.selectedMaterias || [])],
             customIntervals: { ...(this.studyCycle.customIntervals || {}) }
@@ -2588,6 +2600,8 @@
             enabled: false,
             startDate: this.getTodayISO(),
             endDate: '',
+            microcycleDays: 7,
+            maxSubjectsPerDay: 3,
             defaultIntervalDays: 7,
             selectedMaterias: [],
             customIntervals: {}
@@ -2601,6 +2615,8 @@
 
         saveStudyCycleModal() {
           const defaultDays = Math.max(1, Number(this.draftCycle.defaultIntervalDays) || 7);
+          const microDays = Math.max(1, Number(this.draftCycle.microcycleDays) || 7);
+          const maxPerDay = Math.max(1, Number(this.draftCycle.maxSubjectsPerDay) || 3);
           const cleanedCustom = {};
           this.draftCycle.selectedMaterias.forEach(mName => {
             const cVal = Number(this.draftCycle.customIntervals[mName]);
@@ -2611,6 +2627,8 @@
             enabled: !!this.draftCycle.enabled && this.draftCycle.selectedMaterias.length > 0,
             startDate: this.draftCycle.startDate || this.getTodayISO(),
             endDate: this.draftCycle.endDate || '',
+            microcycleDays: microDays,
+            maxSubjectsPerDay: maxPerDay,
             defaultIntervalDays: defaultDays,
             selectedMaterias: [...this.draftCycle.selectedMaterias],
             customIntervals: cleanedCustom
@@ -2637,7 +2655,7 @@
           return this.isCycleExpiredOnDate(this.getTodayISO());
         },
 
-        // Retorna a data mais recente (estritamente anterior a dateStr) em que a matéria foi registrada
+        // Última data (estritamente anterior a dateStr) em que a matéria foi registrada
         getLastStudiedDateBefore(matNome, dateStr) {
           if (!matNome || !dateStr) return null;
           let latestDate = null;
@@ -2652,8 +2670,23 @@
           return latestDate;
         },
 
-        // Considera a recorrência a partir do último estudo registrado da matéria;
-        // se não houver registro anterior, fica elegível a partir da data de início do ciclo.
+        // Data mais cedo em que a matéria pode ser revista respeitando seu intervalo
+        getEarliestReviewDateForMateria(matNome, referenceDateStr) {
+          const startStr = this.studyCycle.startDate || this.getTodayISO();
+          const interval = this.getSubjectCycleInterval(matNome);
+          const lastStudiedStr = this.getLastStudiedDateBefore(matNome, referenceDateStr);
+
+          if (!lastStudiedStr) {
+            return startStr;
+          }
+
+          const dueDateStr = this.addDaysToISO(lastStudiedStr, interval);
+          return dueDateStr > startStr ? dueDateStr : startStr;
+        },
+
+        // Distribui as matérias elegíveis dentro de um microciclo de N dias (padrão 7)
+        // respeitando o teto diário (maxSubjectsPerDay), mas SEM antecipar nenhuma matéria
+        // antes do seu intervalo de revisão.
         getSubjectsForDate(dateStr) {
           if (!this.studyCycle.enabled || !Array.isArray(this.studyCycle.selectedMaterias) || this.studyCycle.selectedMaterias.length === 0) {
             return [];
@@ -2663,21 +2696,81 @@
           const startStr = this.studyCycle.startDate || this.getTodayISO();
           if (dateStr < startStr) return [];
 
-          const targetDate = new Date(dateStr + 'T00:00:00');
+          const microDays = Math.max(1, Number(this.studyCycle.microcycleDays) || 7);
+          const maxPerDay = Math.max(1, Number(this.studyCycle.maxSubjectsPerDay) || 3);
 
-          return this.studyCycle.selectedMaterias.filter((mName) => {
+          // Determina o início do microciclo que contém dateStr
+          const startObj = new Date(startStr + 'T00:00:00');
+          const targetObj = new Date(dateStr + 'T00:00:00');
+          const diffFromStart = Math.floor((targetObj - startObj) / 86400000);
+          const cycleIndex = Math.floor(diffFromStart / microDays);
+          const cycleStartStr = this.addDaysToISO(startStr, cycleIndex * microDays);
+
+          // Monta os dias dentro do microciclo atual (respeitando endDate se houver)
+          const cycleDays = [];
+          for (let offset = 0; offset < microDays; offset++) {
+            const dStr = this.addDaysToISO(cycleStartStr, offset);
+            if (this.studyCycle.endDate && dStr > this.studyCycle.endDate) break;
+            cycleDays.push(dStr);
+          }
+
+          const cycleEndStr = cycleDays[cycleDays.length - 1] || cycleStartStr;
+
+          // Candidatas que atingem seu intervalo de revisão até o fim do microciclo
+          const candidates = [];
+          this.studyCycle.selectedMaterias.forEach((mName, idx) => {
             const interval = this.getSubjectCycleInterval(mName);
-            const lastStudiedStr = this.getLastStudiedDateBefore(mName, dateStr);
+            const lastStudiedStr = this.getLastStudiedDateBefore(mName, cycleEndStr);
+            const earliestStr = this.getEarliestReviewDateForMateria(mName, cycleEndStr);
 
-            if (lastStudiedStr) {
-              const lastDate = new Date(lastStudiedStr + 'T00:00:00');
-              const daysSinceLastStudy = Math.round((targetDate - lastDate) / 86400000);
-              return daysSinceLastStudy >= interval;
+            if (earliestStr > cycleEndStr) {
+              // Ainda não completou o intervalo de revisão dentro deste microciclo
+              return;
             }
 
-            // Sem registro anterior: entra a partir do início do ciclo
-            return dateStr >= startStr;
+            let overdueDays = 0;
+            if (lastStudiedStr) {
+              const lastObj = new Date(lastStudiedStr + 'T00:00:00');
+              const daysSinceLast = Math.round((targetObj - lastObj) / 86400000);
+              overdueDays = daysSinceLast - interval;
+            } else {
+              // Nunca estudada antes: prioriza quem está há mais tempo sem estudo
+              overdueDays = 999 - idx;
+            }
+
+            candidates.push({
+              materia: mName,
+              earliestStr,
+              overdueDays,
+              orderIndex: idx
+            });
           });
+
+          // Ordena por maior urgência/atraso no intervalo e depois pela ordem cadastrada
+          candidates.sort((a, b) => {
+            if (b.overdueDays !== a.overdueDays) return b.overdueDays - a.overdueDays;
+            return a.orderIndex - b.orderIndex;
+          });
+
+          // Aloca cada matéria no dia mais cedo possível dentro do microciclo,
+          // nunca antes de earliestStr e nunca ultrapassando maxPerDay
+          const scheduleByDay = {};
+          cycleDays.forEach(d => { scheduleByDay[d] = []; });
+
+          candidates.forEach(cand => {
+            const startSlotIdx = cycleDays.findIndex(d => d >= cand.earliestStr);
+            if (startSlotIdx === -1) return;
+
+            for (let i = startSlotIdx; i < cycleDays.length; i++) {
+              const dayKey = cycleDays[i];
+              if (scheduleByDay[dayKey].length < maxPerDay) {
+                scheduleByDay[dayKey].push(cand.materia);
+                break;
+              }
+            }
+          });
+
+          return scheduleByDay[dateStr] || [];
         },
 
         getTodayCycleSubjects() {
@@ -2709,13 +2802,12 @@
 
           const pending = scheduled.filter(mName => !this.isSubjectStudiedOnDate(mName, checkDate));
 
-          // Se todas as matérias previstas para o dia já foram registradas, o alerta é dispensado automaticamente
+          // Dispensado somente quando não há mais matérias previstas pendentes na data
           if (pending.length === 0) {
             this.cycleOffScheduleAlert = { active: false, studiedMateria: '', targetDate: '' };
             return;
           }
 
-          // Se registrou uma matéria que NÃO estava prevista para o dia e ainda há pendentes previstas
           if (registeredMateria && !scheduled.some(s => this.isSameMateria(s, registeredMateria))) {
             this.cycleOffScheduleAlert = {
               active: true,
@@ -3129,6 +3221,8 @@
               enabled: !!loaded.studyCycle.enabled,
               startDate: loaded.studyCycle.startDate || this.getTodayISO(),
               endDate: loaded.studyCycle.endDate || '',
+              microcycleDays: Math.max(1, Number(loaded.studyCycle.microcycleDays) || 7),
+              maxSubjectsPerDay: Math.max(1, Number(loaded.studyCycle.maxSubjectsPerDay) || 3),
               defaultIntervalDays: Math.max(1, Number(loaded.studyCycle.defaultIntervalDays) || 7),
               selectedMaterias: Array.isArray(loaded.studyCycle.selectedMaterias) ? loaded.studyCycle.selectedMaterias : [],
               customIntervals: loaded.studyCycle.customIntervals && typeof loaded.studyCycle.customIntervals === 'object' ? loaded.studyCycle.customIntervals : {}
