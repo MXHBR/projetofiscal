@@ -274,6 +274,13 @@
     html:not(.dark) textarea::placeholder {
       color: #64748b !important;
     }
+    /* cor da fonte tema claro */
+    .space-x-3 > :not([hidden]) ~ :not([hidden]) {
+    --tw-space-x-reverse: 0;
+    margin-right: calc(0.75rem * var(--tw-space-x-reverse));
+    margin-left: calc(0.75rem * calc(1 - var(--tw-space-x-reverse)));
+    color: #201e1e;
+}
 
     /* ==================== TEMA ESCURO ==================== */
     html.dark ::-webkit-scrollbar-track { background: #0b1938; }
