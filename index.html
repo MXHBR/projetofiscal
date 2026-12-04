@@ -244,9 +244,7 @@
     }
 
     html:not(.dark) .bg-rose-500\/10,
-    html:not(.dark) .bg-rose-600\/20,
-    html:not(.dark) .bg-rose-950\/30,
-    html:not(.dark) .bg-rose-950\/40 {
+    html:not(.dark) .bg-rose-600\/20 {
       background-color: #ffe4e6 !important;
       border-color: #fda4af !important;
       color: #9f1239 !important;
@@ -255,14 +253,12 @@
     /* Botões principais preservam texto branco com fundo azul cobalto sólido */
     html:not(.dark) .bg-indigo-600,
     html:not(.dark) .bg-emerald-600,
-    html:not(.dark) .bg-amber-600,
-    html:not(.dark) .bg-rose-600 {
+    html:not(.dark) .bg-amber-600 {
       color: #ffffff !important;
     }
     html:not(.dark) .bg-indigo-600 *,
     html:not(.dark) .bg-emerald-600 *,
-    html:not(.dark) .bg-amber-600 *,
-    html:not(.dark) .bg-rose-600 * {
+    html:not(.dark) .bg-amber-600 * {
       color: #ffffff !important;
     }
 
@@ -428,7 +424,7 @@
     }
 
     div[x-show^="show"].fixed.inset-0 > div {
-      max-width: 560px !important;
+      max-width: 540px !important;
       width: 92% !important;
       max-height: 85vh !important;
       border-radius: 1rem !important;
@@ -436,14 +432,166 @@
       animation: tabImpactIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 
-    div[x-show="showDetailedStatsModal"].fixed.inset-0 > div,
-    div[x-show="showQuickSearchModal"].fixed.inset-0 > div {
-      max-width: 820px !important;
+    div[x-show="showDetailedStatsModal"].fixed.inset-0 > div {
+      max-width: 896px !important;
     }
   </style>
 </head>
-<body class="font-sans min-h-screen antialiased selection:bg-indigo-500 selection:text-white" x-data="appData()" x-init="initApp()" @keydown.ctrl.k.prevent="openQuickSearchModal()" @keydown.meta.k.prevent="openQuickSearchModal()">
-<!-- ==================== TAB 1: DASHBOARD ==================== -->
+<body class="font-sans min-h-screen antialiased selection:bg-indigo-500 selection:text-white" x-data="appData()" x-init="initApp()">
+
+  <!-- TELA DE CARREGAMENTO DA SESSÃO -->
+  <div x-show="authChecking" x-cloak class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm">
+    <div class="text-center space-y-2">
+      <i data-lucide="loader-2" class="w-8 h-8 text-indigo-500 animate-spin mx-auto"></i>
+      <p class="text-xs font-semibold text-slate-300">Verificando acesso...</p>
+    </div>
+  </div>
+
+  <!-- TELA DE LOGIN -->
+  <div x-show="!authChecking && !userSession" x-cloak class="min-h-screen flex items-center justify-center p-4">
+    <div class="bg-slate-900/95 border border-slate-800 rounded-2xl p-6 sm:p-8 w-full max-w-sm shadow-2xl space-y-5">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center space-x-3">
+          <div class="w-10 h-10 rounded-full border-2 border-indigo-400 bg-indigo-600/20 flex items-center justify-center text-indigo-400">
+            <i data-lucide="lock" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h1 class="font-bold text-slate-100 text-base">Auditor Fiscal</h1>
+            <p class="text-xs text-slate-400">Acesso Restrito</p>
+          </div>
+        </div>
+
+        <button @click="toggleTheme()" type="button"
+                class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 p-2 rounded-lg text-xs"
+                :title="themeMode === 'dark' ? 'Modo Claro' : 'Modo Escuro'">
+          <i :data-lucide="themeMode === 'dark' ? 'sun' : 'moon'" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form @submit.prevent="handleLogin()" class="space-y-4">
+        <div>
+          <label class="text-xs font-semibold text-slate-300 block mb-1">E-mail</label>
+          <input type="email" x-model="loginEmail" required autocomplete="email"
+                 placeholder="seu@email.com"
+                 class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+        </div>
+
+        <div>
+          <label class="text-xs font-semibold text-slate-300 block mb-1">Senha</label>
+          <input type="password" x-model="loginPassword" required autocomplete="current-password"
+                 placeholder="••••••••"
+                 class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+        </div>
+
+        <div x-show="loginError" x-cloak class="bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs rounded-lg p-2.5" x-text="loginError"></div>
+
+        <button type="submit" :disabled="loginLoading"
+                class="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white py-2.5 rounded-lg text-xs font-bold flex items-center justify-center space-x-2 transition shadow-lg">
+          <span x-text="loginLoading ? 'Entrando...' : 'Entrar no Sistema'"></span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div x-show="!authChecking && userSession" x-cloak class="flex h-screen overflow-hidden relative">
+    
+    <!-- Sidebar Backdrop Mobile -->
+    <div x-show="mobileMenuOpen" x-cloak @click="mobileMenuOpen = false" class="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm md:hidden"></div>
+
+    <!-- Sidebar Desktop & Mobile Drawer -->
+    <aside class="w-64 bg-slate-900/95 backdrop-blur-md border-r border-slate-800 flex flex-col justify-between shrink-0 fixed md:relative z-50 h-full transition-transform duration-300 md:translate-x-0"
+           :class="mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'">
+      <div>
+        <div class="p-5 border-b border-slate-800/80 flex items-center justify-between">
+          <div class="flex items-center space-x-3">
+            <div class="w-10 h-10 rounded-full border-2 border-indigo-400 bg-indigo-600/20 flex items-center justify-center text-indigo-400 shadow-lg shadow-indigo-500/20">
+              <i data-lucide="zap" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h1 class="font-bold text-slate-100 tracking-wide text-sm">Auditor Fiscal</h1>
+              <p class="text-xs text-slate-400 font-medium">Controle de Alta Performance</p>
+            </div>
+          </div>
+          <button @click="mobileMenuOpen = false" class="md:hidden text-slate-400 hover:text-white p-1">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <div class="px-4 py-2 bg-slate-850/80 border-b border-slate-800 flex items-center justify-between text-xs">
+          <span class="flex items-center space-x-1.5 text-slate-400">
+            <span class="w-2 h-2 rounded-full" :class="syncing ? 'bg-amber-400' : (lastSync ? 'bg-emerald-400' : 'bg-rose-500')"></span>
+            <span x-text="syncing ? 'Sincronizando...' : (lastSync ? 'Nuvem Conectada' : 'Modo Seguro Local')"></span>
+          </span>
+          <button @click="loadFromSupabase()" class="text-slate-400 hover:text-indigo-400 transition" title="Forçar Sincronização">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5" :class="syncing && 'animate-spin'"></i>
+          </button>
+        </div>
+
+        <nav class="p-3 space-y-1">
+          <template x-for="tab in tabs" :key="tab.id">
+            <button @click="setActiveTab(tab.id); mobileMenuOpen = false"
+              :class="activeTab === tab.id ? 'bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 shadow-sm font-bold' : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'"
+              class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150">
+              <i :data-lucide="tab.icon" class="w-4 h-4"></i>
+              <span x-text="tab.label"></span>
+            </button>
+          </template>
+        </nav>
+      </div>
+
+      <div class="p-4 border-t border-slate-800/80 text-xs text-slate-500 flex items-center justify-between">
+        <button @click="handleLogout()" class="text-rose-400 hover:underline font-semibold flex items-center space-x-1.5 cursor-pointer" title="Encerrar sessão">
+          <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+          <span>Sair</span>
+        </button>
+        <span class="bg-slate-800 px-2 py-0.5 rounded text-slate-400 font-mono text-[10px]">v6.8</span>
+      </div>
+    </aside>
+
+    <!-- Main Content Container -->
+    <div class="flex-1 flex flex-col min-w-0 overflow-hidden bg-transparent">
+      
+      <!-- Barra Superior Desktop com Botão Claro/Escuro -->
+      <div class="hidden md:flex items-center justify-between px-6 lg:px-8 pt-4 pb-1">
+        <div class="text-xs text-slate-400 font-medium flex items-center space-x-2">
+          <span class="w-2 h-2 rounded-full" :class="syncing ? 'bg-amber-400' : (lastSync ? 'bg-emerald-400' : 'bg-rose-500')"></span>
+          <span x-text="syncing ? 'Sincronizando dados...' : (lastSync ? 'Sincronizado com a nuvem' : 'Salvo localmente')"></span>
+        </div>
+
+        <button @click="toggleTheme()"
+                class="bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-700/80 px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center space-x-2 shadow-sm cursor-pointer"
+                :title="themeMode === 'dark' ? 'Mudar para Modo Claro' : 'Mudar para Modo Escuro'">
+          <i :data-lucide="themeMode === 'dark' ? 'sun' : 'moon'" class="w-3.5 h-3.5" :class="themeMode === 'dark' ? 'text-amber-400' : 'text-indigo-600'"></i>
+          <span x-text="themeMode === 'dark' ? 'Modo Claro' : 'Modo Escuro'"></span>
+        </button>
+      </div>
+
+      <!-- Header Mobile com Botão Claro/Escuro -->
+      <header class="md:hidden bg-slate-900/90 backdrop-blur-md border-b border-slate-800 p-3.5 flex items-center justify-between sticky top-0 z-30">
+        <div class="flex items-center space-x-2.5">
+          <button @click="mobileMenuOpen = !mobileMenuOpen" class="p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 focus:outline-none">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+          <div class="w-7 h-7 rounded-full border border-indigo-400 bg-indigo-600/20 flex items-center justify-center text-indigo-400">
+            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+          </div>
+          <span class="font-bold text-slate-100 text-sm">Auditor Fiscal</span>
+        </div>
+
+        <div class="flex items-center space-x-2">
+          <button @click="toggleTheme()"
+                  class="p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 flex items-center space-x-1 text-[11px] font-semibold"
+                  :title="themeMode === 'dark' ? 'Modo Claro' : 'Modo Escuro'">
+            <i :data-lucide="themeMode === 'dark' ? 'sun' : 'moon'" class="w-3.5 h-3.5" :class="themeMode === 'dark' ? 'text-amber-400' : 'text-indigo-600'"></i>
+            <span x-text="themeMode === 'dark' ? 'Claro' : 'Escuro'"></span>
+          </button>
+          <span class="w-2 h-2 rounded-full" :class="syncing ? 'bg-amber-400' : (lastSync ? 'bg-emerald-400' : 'bg-rose-500')"></span>
+        </div>
+      </header>
+
+      <main class="flex-1 overflow-y-auto p-3 sm:p-6 lg:px-8 lg:pt-3 lg:pb-8 pb-20 md:pb-8">
+        
+        <!-- ==================== TAB 1: DASHBOARD ==================== -->
         <div x-show="activeTab === 'dashboard'" x-cloak class="space-y-6">
           <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
@@ -545,7 +693,7 @@
           <!-- CARD RETANGULAR MESTRE: Provas & Anotações -->
           <div class="bg-slate-900/80 border border-slate-800/80 rounded-2xl p-4 sm:p-5 shadow-sm backdrop-blur-sm grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
             
-            <!-- BLOCO DE PROVAS -->
+            <!-- BLOCO DE PROVAS (TODAS UMA ABAIXO DA OUTRA) -->
             <div class="lg:col-span-5 space-y-3 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800/80 pb-5 lg:pb-0 lg:pr-6">
               <div class="flex items-center justify-between gap-2">
                 <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center space-x-2">
@@ -565,6 +713,7 @@
               <div class="flex flex-col space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
                 <template x-for="exam in getVisibleExams()" :key="exam.id">
                   <div>
+                    <!-- PROVA COM PRAZO ENCERRADO: reduzida e discreta, exibindo nome, nota e percentual -->
                     <template x-if="isExamFinished(exam)">
                       <div @click="openExamDetailsModal(exam)"
                            class="bg-slate-850/70 hover:bg-slate-800/80 border border-slate-700/60 px-3 py-2 rounded-lg flex items-center justify-between gap-2 cursor-pointer transition"
@@ -591,6 +740,7 @@
                       </div>
                     </template>
 
+                    <!-- PROVA EM ANDAMENTO / FUTURA -->
                     <template x-if="!isExamFinished(exam)">
                       <div @click="openExamDetailsModal(exam)"
                            class="bg-gradient-to-br from-indigo-950/80 via-slate-900 to-slate-900 border border-indigo-500/40 p-3.5 rounded-xl flex flex-col justify-between space-y-2 shadow-sm relative overflow-hidden cursor-pointer">
@@ -680,7 +830,7 @@
             </div>
           </div>
 
-          <!-- AVANÇO DO EDITAL E DESEMPENHO POR MATÉRIA -->
+          <!-- AVANÇO DO EDITAL E DESEMPENHO POR MATÉRIA (CLICÁVEL PARA EXIBIR ASSUNTOS E STATUS) -->
           <div class="bg-slate-900/80 border border-slate-800/80 rounded-xl p-4 sm:p-5 shadow-sm space-y-4 backdrop-blur-sm">
             <div class="flex items-center justify-between gap-2">
               <h3 class="text-xs sm:text-sm font-bold text-slate-200 uppercase tracking-wider flex items-center space-x-2">
@@ -949,22 +1099,6 @@
             </div>
             
             <div class="flex flex-wrap items-center gap-2">
-              <!-- BOTÃO FLUTUANTE DO CICLO DE ESTUDO DO DIA -->
-              <button @click="openTodayCyclePopup()"
-                      class="flex-1 sm:flex-none px-3 py-2 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition border shadow-sm relative"
-                      :class="getTodayCycleDeviation().hasDeviation
-                        ? 'bg-rose-600/20 hover:bg-rose-600/30 text-rose-400 border-rose-500/50'
-                        : (studyCycle && studyCycle.active
-                            ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border-amber-500/40'
-                            : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700')">
-                <i data-lucide="calendar-check" class="w-4 h-4"></i>
-                <span>Meta de Hoje</span>
-                <template x-if="studyCycle && studyCycle.active">
-                  <span class="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold bg-black/20"
-                        x-text="`${getTodayCycleStatus().completedToday.length}/${getTodayCycleStatus().allDue.length}`"></span>
-                </template>
-              </button>
-
               <button @click="downloadExcelTemplate()" class="flex-1 sm:flex-none bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition">
                 <i data-lucide="download" class="w-4 h-4 text-emerald-400"></i>
                 <span class="hidden sm:inline">Baixar Modelo</span>
@@ -990,606 +1124,7 @@
             </div>
           </div>
 
-          <!-- ALERTA PERSISTENTE DE DESVIO DO CICLO DE ESTUDO DO DIA -->
-          <div x-show="getTodayCycleDeviation().hasDeviation" x-cloak
-               class="bg-rose-950/40 border-2 border-rose-500/70 rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
-            <div class="flex items-start space-x-3">
-              <div class="p-2 rounded-lg bg-rose-500/20 text-rose-400 shrink-0 mt-0.5">
-                <i data-lucide="alert-octagon" class="w-5 h-5"></i>
-              </div>
-              <div class="space-y-1">
-                <div class="text-xs sm:text-sm font-extrabold text-rose-400">
-                  Atenção: Desvio do Ciclo de Estudo de Hoje!
-                </div>
-                <p class="text-xs text-slate-200 leading-relaxed">
-                  Você registrou estudo em <strong class="text-rose-300" x-text="getTodayCycleDeviation().offCycleStudied.join(', ')"></strong> hoje, mas ainda há matérias programadas pendentes:
-                  <strong class="text-amber-300" x-text="getTodayCycleDeviation().pendingSubjects.map(s => s.nome).join(', ')"></strong>.
-                  <span class="block text-[11px] text-slate-400 mt-0.5">Este alerta só será encerrado quando você registrar o estudo das matérias pendentes de hoje.</span>
-                </p>
-              </div>
-            </div>
-            <div class="flex items-center space-x-2 shrink-0">
-              <button @click="openTodayCyclePopup()"
-                      class="bg-rose-600 hover:bg-rose-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 shadow">
-                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
-                <span>Ver Pendentes</span>
-              </button>
-            </div>
-          </div>
-<!-- ==================== TAB 1: DASHBOARD ==================== -->
-        <div x-show="activeTab === 'dashboard'" x-cloak class="space-y-6">
-          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div>
-              <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-100">Visão Geral do Edital</h2>
-              <p class="text-slate-400 text-xs sm:text-sm">Acompanhe seu progresso global e o avanço detalhado por matéria.</p>
-            </div>
-            <div class="flex items-center space-x-2 shrink-0">
-              <button @click="openAddExamModal()" class="flex-1 sm:flex-none bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-lg text-xs font-medium flex items-center justify-center space-x-1.5 transition">
-                <i data-lucide="flag" class="w-3.5 h-3.5 text-indigo-400"></i>
-                <span>Nova Prova</span>
-              </button>
-              <button @click="openAddNoteModal()" class="flex-1 sm:flex-none bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-lg text-xs font-medium flex items-center justify-center space-x-1.5 transition">
-                <i data-lucide="pin" class="w-3.5 h-3.5 text-amber-400"></i>
-                <span>Nova Anotação</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- 4 MINI CARDS SUPERIORES -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div class="bg-slate-900/80 border border-slate-800/80 p-4 rounded-xl shadow-sm space-y-2 backdrop-blur-sm">
-              <div class="flex justify-between items-center">
-                <span class="text-xs font-medium text-slate-400">Progresso Geral (Concluído)</span>
-                <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
-              </div>
-              <div class="flex items-baseline space-x-2">
-                <span class="text-2xl font-extrabold text-slate-100" x-text="calcOverallProgress() + '%'"></span>
-                <span class="text-xs text-slate-400" x-text="`(${countCompletedTopics()}/${countTotalTopics()} tópicos)`"></span>
-              </div>
-              <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
-                <div class="h-full rounded-full" :class="getCustomProgressBarBg(calcOverallProgress())" :style="`width: ${calcOverallProgress()}%`"></div>
-              </div>
-            </div>
-
-            <div class="bg-slate-900/80 border border-slate-800/80 p-4 rounded-xl shadow-sm space-y-2 backdrop-blur-sm relative group">
-              <div @click="showAccuracyPercent = !showAccuracyPercent" class="cursor-pointer">
-                <div class="flex justify-between items-center">
-                  <span class="text-xs font-medium text-slate-400" x-text="showAccuracyPercent ? 'Taxa de Acerto Geral' : 'Total de Questões Realizadas'"></span>
-                  <i data-lucide="target" class="w-4 h-4 text-sky-400"></i>
-                </div>
-                <div class="flex items-baseline space-x-2 mt-1">
-                  <template x-if="!showAccuracyPercent">
-                    <div class="flex items-baseline space-x-2">
-                      <span class="text-2xl font-extrabold text-slate-100" x-text="calcTotalQuestions()"></span>
-                      <span class="text-xs text-slate-400">questões</span>
-                    </div>
-                  </template>
-                  <template x-if="showAccuracyPercent">
-                    <div class="flex items-baseline space-x-2">
-                      <span class="text-2xl font-extrabold text-slate-100" x-text="calcOverallAccuracy() + '%'"></span>
-                      <span class="text-xs text-slate-400" x-text="`(${calcTotalRights()}/${calcTotalQuestions()} acertos)`"></span>
-                    </div>
-                  </template>
-                </div>
-                <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden mt-2">
-                  <div class="h-full rounded-full" :class="getCustomProgressBarBg(calcOverallAccuracy())" :style="`width: ${calcOverallAccuracy()}%`"></div>
-                </div>
-              </div>
-              
-              <div class="flex items-center justify-between pt-1 border-t border-slate-800/60 mt-2">
-                <span @click="showAccuracyPercent = !showAccuracyPercent" class="text-[10px] text-slate-500 hover:text-slate-300 cursor-pointer">Alternar vista</span>
-                <button @click="openDetailedStatsModal()" class="text-[10px] text-indigo-400 hover:text-indigo-300 font-semibold flex items-center space-x-1 bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 rounded transition">
-                  <i data-lucide="bar-chart-2" class="w-3 h-3"></i>
-                  <span>Estatísticas Detalhadas</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- BLOCO INTERATIVO DE GARGALOS ATIVOS -->
-            <div @click="openBottlenecksPopup()"
-                 class="bg-slate-900/80 border border-slate-800/80 hover:border-amber-400 p-4 rounded-xl shadow-sm space-y-2 backdrop-blur-sm cursor-pointer transition">
-              <div class="flex justify-between items-center">
-                <span class="text-xs font-medium text-slate-400">Gargalos Ativos</span>
-                <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-400"></i>
-              </div>
-              <div class="flex items-baseline space-x-2">
-                <span class="text-2xl font-extrabold text-slate-100" x-text="countActiveBottlenecks()"></span>
-                <span class="text-xs text-slate-400">itens pendentes</span>
-              </div>
-              <div class="text-xs text-amber-400 font-semibold flex items-center justify-between">
-                <span>Revisão prioritária</span>
-                <span class="text-[10px] underline">Ver por matéria</span>
-              </div>
-            </div>
-
-            <div class="bg-slate-900/80 border border-slate-800/80 p-4 rounded-xl shadow-sm space-y-2 backdrop-blur-sm">
-              <div class="flex justify-between items-center">
-                <span class="text-xs font-medium text-slate-400">Tempo de Jornada</span>
-                <i data-lucide="clock" class="w-4 h-4 text-indigo-400"></i>
-              </div>
-              <div class="flex items-baseline space-x-2">
-                <span class="text-2xl font-extrabold text-slate-100" x-text="calcStudyStreak().days + ' dias'"></span>
-                <span class="text-xs text-slate-400" x-text="`(~${calcStudyStreak().weeks} sem.)`"></span>
-              </div>
-              <div class="text-xs text-indigo-400/80 font-medium">Desde o 1º registro</div>
-            </div>
-          </div>
-
-          <!-- CARD RETANGULAR MESTRE: Provas & Anotações -->
-          <div class="bg-slate-900/80 border border-slate-800/80 rounded-2xl p-4 sm:p-5 shadow-sm backdrop-blur-sm grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
-            
-            <!-- BLOCO DE PROVAS -->
-            <div class="lg:col-span-5 space-y-3 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800/80 pb-5 lg:pb-0 lg:pr-6">
-              <div class="flex items-center justify-between gap-2">
-                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center space-x-2">
-                  <i data-lucide="flag" class="w-3.5 h-3.5 text-indigo-400"></i>
-                  <span>Provas</span>
-                </h3>
-
-                <button @click="hideFinishedExams = !hideFinishedExams; refreshIcons()"
-                        x-show="exams.some(ex => isExamFinished(ex))"
-                        class="text-[10px] text-slate-400 hover:text-slate-200 bg-slate-850 border border-slate-700/70 px-2 py-0.5 rounded flex items-center space-x-1 cursor-pointer"
-                        title="Ocultar ou manter provas encerradas">
-                  <i :data-lucide="hideFinishedExams ? 'eye' : 'eye-off'" class="w-3 h-3"></i>
-                  <span x-text="hideFinishedExams ? 'Mostrar encerradas' : 'Ocultar encerradas'"></span>
-                </button>
-              </div>
-              
-              <div class="flex flex-col space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
-                <template x-for="exam in getVisibleExams()" :key="exam.id">
-                  <div>
-                    <template x-if="isExamFinished(exam)">
-                      <div @click="openExamDetailsModal(exam)"
-                           class="bg-slate-850/70 hover:bg-slate-800/80 border border-slate-700/60 px-3 py-2 rounded-lg flex items-center justify-between gap-2 cursor-pointer transition"
-                           title="Clique para ver os pontos fracos ou editar a prova">
-                        <div class="min-w-0 flex-1">
-                          <div class="text-xs font-semibold text-slate-300 truncate" x-text="exam.title"></div>
-                          <div class="text-[11px] font-mono text-slate-400 mt-0.5">
-                            <template x-if="hasExamScore(exam)">
-                              <span>
-                                Nota: <strong class="text-slate-200" x-text="formatScore(exam.score)"></strong>/<span x-text="formatScore(exam.maxScore)"></span>
-                                (<strong class="text-indigo-400" x-text="calcExamPercent(exam) + '%'"></strong>)
-                              </span>
-                            </template>
-                            <template x-if="!hasExamScore(exam)">
-                              <span>Nota não cadastrada • Clique para registrar</span>
-                            </template>
-                          </div>
-                        </div>
-
-                        <div class="flex items-center space-x-1 shrink-0" @click.stop>
-                          <button @click="openEditExamModal(exam)" class="text-slate-400 hover:text-indigo-400 p-1" title="Editar prova"><i data-lucide="edit-2" class="w-3 h-3"></i></button>
-                          <button @click="deleteExam(exam.id)" class="text-slate-400 hover:text-rose-400 p-1" title="Excluir prova"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
-                        </div>
-                      </div>
-                    </template>
-
-                    <template x-if="!isExamFinished(exam)">
-                      <div @click="openExamDetailsModal(exam)"
-                           class="bg-gradient-to-br from-indigo-950/80 via-slate-900 to-slate-900 border border-indigo-500/40 p-3.5 rounded-xl flex flex-col justify-between space-y-2 shadow-sm relative overflow-hidden cursor-pointer">
-                        <div class="flex items-center justify-between">
-                          <span class="text-xs font-bold uppercase tracking-wider text-indigo-300 truncate pr-2" x-text="exam.title"></span>
-                          <div class="flex items-center space-x-1 shrink-0" @click.stop>
-                            <button @click="openEditExamModal(exam)" class="text-slate-400 hover:text-indigo-300 p-1" title="Editar prova / nota / pontos fracos"><i data-lucide="edit-2" class="w-3.5 h-3.5"></i></button>
-                            <button @click="deleteExam(exam.id)" class="text-slate-400 hover:text-rose-400 p-1" title="Excluir prova"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                          </div>
-                        </div>
-                        <div class="flex items-baseline justify-between">
-                          <div class="flex items-baseline space-x-1.5">
-                            <span class="text-2xl font-black text-white" x-text="calcCountdown(exam.date).days"></span>
-                            <span class="text-[11px] text-slate-300">dias</span>
-                          </div>
-                          <span class="text-[11px] text-indigo-300 font-mono" x-text="formatDate(exam.date)"></span>
-                        </div>
-                        <template x-if="hasExamScore(exam)">
-                          <div class="text-[11px] font-mono text-slate-300 pt-1 border-t border-slate-800/70 flex items-center justify-between">
-                            <span>Nota: <strong x-text="formatScore(exam.score)"></strong>/<span x-text="formatScore(exam.maxScore)"></span></span>
-                            <span class="font-bold text-sky-400" x-text="calcExamPercent(exam) + '%'"></span>
-                          </div>
-                        </template>
-                      </div>
-                    </template>
-                  </div>
-                </template>
-
-                <div x-show="getVisibleExams().length === 0" class="py-6 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
-                  <span x-text="exams.length > 0 && hideFinishedExams ? 'Provas encerradas ocultas. Clique em \"Mostrar encerradas\" acima.' : 'Nenhuma prova cadastrada. Clique em \"Nova Prova\" acima.'"></span>
-                </div>
-              </div>
-            </div>
-
-            <!-- ANOTAÇÕES E LISTAS -->
-            <div class="lg:col-span-7 space-y-3 flex flex-col">
-              <div class="flex items-center justify-between">
-                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center space-x-2">
-                  <i data-lucide="pin" class="w-3.5 h-3.5 text-amber-400"></i>
-                  <span>Anotações e Listas de Tarefas</span>
-                </h3>
-              </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[360px] overflow-y-auto pr-1">
-                <template x-for="(note, index) in pinnedNotes" :key="note.id">
-                  <div 
-                    draggable="true"
-                    @dragstart="draggedNoteIndex = index"
-                    @dragover.prevent
-                    @drop="dropNote(index)"
-                    class="bg-slate-850/80 border border-slate-750 p-3.5 rounded-xl flex flex-col justify-between space-y-2.5 relative group hover:border-slate-600 transition cursor-move shadow-sm">
-                    
-                    <div class="flex items-center justify-between text-slate-500 border-b border-slate-800/80 pb-1.5">
-                      <div class="flex items-center space-x-1.5">
-                        <i data-lucide="grip-vertical" class="w-3.5 h-3.5 text-slate-600 group-hover:text-slate-400"></i>
-                        <span class="text-[11px] font-bold text-slate-200 truncate max-w-[140px]" x-text="note.title || 'Anotação'"></span>
-                      </div>
-                      <div class="flex items-center space-x-1">
-                        <button @click="openEditNoteModal(note)" class="text-slate-400 hover:text-indigo-300 p-1"><i data-lucide="edit-2" class="w-3.5 h-3.5"></i></button>
-                        <button @click="removePinnedNote(note.id)" class="text-slate-400 hover:text-rose-400 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                      </div>
-                    </div>
-
-                    <template x-if="note.type === 'text'">
-                      <p class="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap" x-text="note.text"></p>
-                    </template>
-
-                    <template x-if="note.type === 'checklist'">
-                      <div class="space-y-1.5 max-h-32 overflow-y-auto pr-1">
-                        <template x-for="(item, iIdx) in note.items" :key="iIdx">
-                          <label class="flex items-center space-x-2 text-xs cursor-pointer hover:text-slate-200">
-                            <input type="checkbox" x-model="item.done" @change="saveAll()" class="rounded bg-slate-900 border-slate-700 text-indigo-600 focus:ring-0 w-3.5 h-3.5">
-                            <span :class="item.done ? 'line-through text-slate-500' : 'text-slate-300'" x-text="item.text"></span>
-                          </label>
-                        </template>
-                      </div>
-                    </template>
-
-                    <div class="text-[10px] text-slate-600 italic pt-1 border-t border-slate-800/60 hidden sm:block">Arraste para reorganizar</div>
-                  </div>
-                </template>
-
-                <div x-show="pinnedNotes.length === 0" class="col-span-full py-6 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
-                  Nenhuma anotação ou lista cadastrada. Clique em "Nova Anotação" acima.
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- AVANÇO DO EDITAL E DESEMPENHO POR MATÉRIA -->
-          <div class="bg-slate-900/80 border border-slate-800/80 rounded-xl p-4 sm:p-5 shadow-sm space-y-4 backdrop-blur-sm">
-            <div class="flex items-center justify-between gap-2">
-              <h3 class="text-xs sm:text-sm font-bold text-slate-200 uppercase tracking-wider flex items-center space-x-2">
-                <i data-lucide="bar-chart-3" class="w-4 h-4 text-indigo-400"></i>
-                <span>Avanço do Edital e Desempenho por Matéria</span>
-              </h3>
-              <span class="text-[11px] text-slate-400 hidden sm:inline">Clique em uma matéria para ver os assuntos e status</span>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-              <template x-for="mat in materias" :key="'dash_' + mat.id">
-                <div @click="toggleDashboardMateria(mat.id)"
-                     class="bg-slate-850/80 border rounded-xl p-3.5 sm:p-4 space-y-3 cursor-pointer transition"
-                     :class="expandedDashboardMateriaId === mat.id ? 'border-indigo-500 ring-1 ring-indigo-500/40' : 'border-slate-800/80 hover:border-indigo-400/60'">
-                  
-                  <div class="flex items-center justify-between">
-                    <div class="flex items-center space-x-2.5 min-w-0 pr-2">
-                      <span class="w-3 h-3 rounded-full shrink-0" :style="`background-color: ${mat.cor || '#6366f1'}`"></span>
-                      <span class="font-bold text-slate-100 text-xs truncate" x-text="mat.nome"></span>
-                    </div>
-                    <div class="flex items-center space-x-2 text-xs shrink-0">
-                      <span class="text-slate-400 font-mono" x-text="`${calcMateriaCompleted(mat)}/${(mat.topicos || []).length} tópicos`"></span>
-                      <span class="font-bold px-2 py-0.5 rounded text-[11px]" :class="getCustomProgressBarText(calcMateriaPercent(mat))" x-text="calcMateriaPercent(mat) + '%'"></span>
-                      <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 transition-transform" :class="expandedDashboardMateriaId === mat.id && 'rotate-180'"></i>
-                    </div>
-                  </div>
-                  
-                  <div class="w-full bg-slate-900 rounded-full h-2.5 overflow-hidden border border-slate-800/80">
-                    <div class="h-full rounded-full" :class="getCustomProgressBarBg(calcMateriaPercent(mat))" :style="`width: ${calcMateriaPercent(mat)}%`"></div>
-                  </div>
-
-                  <div class="flex items-center justify-between text-xs sm:text-sm font-bold text-slate-200 pt-1 border-t border-slate-800/60 font-mono">
-                    <span x-text="`Questões: ${calcMatQuestions(mat)}`"></span>
-                    <span x-text="`Acerto: ${calcMatAccuracy(mat)}%`" :class="calcMatAccuracy(mat) >= 70 ? 'text-emerald-400 font-extrabold' : (calcMatAccuracy(mat) >= 50 ? 'text-amber-400 font-extrabold' : 'text-rose-400 font-extrabold')"></span>
-                  </div>
-
-                  <!-- ASSUNTOS CADASTRADOS E STATUS DA MATÉRIA -->
-                  <div x-show="expandedDashboardMateriaId === mat.id" x-collapse @click.stop class="pt-2 border-t border-slate-800 space-y-1.5 max-h-60 overflow-y-auto pr-1">
-                    <div class="text-[11px] font-bold text-indigo-400 uppercase tracking-wider mb-1">
-                      Assuntos Cadastrados (<span x-text="(mat.topicos || []).length"></span>)
-                    </div>
-                    <template x-for="topico in (mat.topicos || [])" :key="topico.id">
-                      <div class="flex items-center justify-between gap-2 bg-slate-950/70 border border-slate-800/70 rounded-lg px-2.5 py-1.5 text-xs">
-                        <span class="text-slate-200 truncate flex-1" :class="topico.eSubtopico && 'pl-3 text-slate-300'" x-text="topico.nome"></span>
-                        <button @click="cycleStatus(topico); refreshIcons()"
-                                class="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded border cursor-pointer"
-                                :class="getStatusBadgeClass(topico.status)"
-                                title="Clique para alternar o status">
-                          <span x-text="getStatusLabel(topico.status)"></span>
-                        </button>
-                      </div>
-                    </template>
-                    <div x-show="!mat.topicos || mat.topicos.length === 0" class="text-xs text-slate-500 italic py-2 text-center">
-                      Nenhum assunto cadastrado nesta matéria.
-                    </div>
-                  </div>
-
-                </div>
-              </template>
-            </div>
-          </div>
-        </div>
-
-        <!-- ==================== TAB 2: MATÉRIAS ==================== -->
-        <div x-show="activeTab === 'materias'" x-cloak class="space-y-6">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div>
-              <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-100">Gerenciador de Matérias e Tópicos</h2>
-              <p class="text-slate-400 text-xs sm:text-sm">Clique nos cards para selecionar, gerenciar ou reordenar suas disciplinas.</p>
-            </div>
-            <button @click="openAddMateriaModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition shadow-lg shadow-indigo-600/20 shrink-0">
-              <i data-lucide="plus" class="w-4 h-4"></i>
-              <span>Nova Matéria</span>
-            </button>
-          </div>
-
-          <div class="bg-slate-900/80 border border-slate-800/80 rounded-xl p-3.5 sm:p-4 shadow-sm space-y-4 backdrop-blur-sm">
-            <div class="flex flex-col md:flex-row items-center justify-between gap-3">
-              <div class="relative w-full md:w-80">
-                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
-                <input type="text" x-model="materiaSearchQuery" placeholder="Buscar matéria..." class="w-full bg-slate-950/80 border border-slate-800 rounded-lg pl-9 pr-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
-              </div>
-
-              <!-- BARRA DE AVANÇO TOTAL DO EDITAL -->
-              <div class="w-full md:w-auto flex-1 max-w-md bg-slate-850/80 border border-slate-800 p-2.5 rounded-xl flex items-center space-x-3">
-                <div class="shrink-0 flex items-center space-x-1.5">
-                  <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
-                  <span class="text-xs font-bold text-slate-300">Edital:</span>
-                </div>
-                <div class="flex-1 space-y-1">
-                  <div class="flex justify-between text-[11px]">
-                    <span class="text-slate-400 font-mono" x-text="`${countCompletedTopics()}/${countTotalTopics()} tópicos`"></span>
-                    <span class="font-bold text-indigo-400 font-mono" x-text="calcOverallProgress() + '%'"></span>
-                  </div>
-                  <div class="w-full bg-slate-950 rounded-full h-2 overflow-hidden border border-slate-800">
-                    <div class="h-full rounded-full" :class="getCustomProgressBarBg(calcOverallProgress())" :style="`width: ${calcOverallProgress()}%`"></div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="text-xs text-slate-400 font-mono shrink-0 hidden lg:block">
-                Total: <span class="text-slate-200 font-bold" x-text="materias.length"></span> matérias
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 pt-2 max-h-72 overflow-y-auto pr-1">
-              <template x-for="mat in getFilteredMateriasGrid()" :key="'grid_' + mat.id">
-                <div 
-                  draggable="true"
-                  @dragstart="draggedMateriaId = mat.id"
-                  @dragover.prevent
-                  @drop="dropMateria(mat.id)"
-                  @click="selectMateria(mat.id)"
-                  class="bg-slate-850/80 border rounded-xl p-3.5 cursor-pointer transition-all duration-150 flex flex-col justify-between space-y-3 group hover:border-indigo-500/50 hover:bg-slate-800/60 relative"
-                  :class="selectedMateriaId === mat.id ? 'border-indigo-500 bg-indigo-600/10 shadow-md shadow-indigo-500/10 ring-1 ring-indigo-500' : 'border-slate-800'">
-                  
-                  <div class="flex items-center justify-between">
-                    <div class="flex items-center space-x-2.5 min-w-0">
-                      <i data-lucide="grip-vertical" class="w-3.5 h-3.5 text-slate-600 group-hover:text-slate-400 shrink-0 hidden sm:block"></i>
-                      <span class="w-3 h-3 rounded-full shrink-0" :style="`background-color: ${mat.cor || '#6366f1'}`"></span>
-                      <span class="font-bold text-slate-200 text-xs truncate group-hover:text-white" x-text="mat.nome"></span>
-                    </div>
-                    <span class="bg-slate-900 border border-slate-800 text-slate-400 px-2 py-0.5 rounded text-[10px] font-mono shrink-0" x-text="`${(mat.topicos || []).length} tópicos`"></span>
-                  </div>
-
-                  <div class="space-y-1">
-                    <div class="flex justify-between items-center text-[10px] text-slate-400">
-                      <span>Progresso</span>
-                      <span class="font-bold font-mono" x-text="calcMateriaPercent(mat) + '%'"></span>
-                    </div>
-                    <div class="w-full bg-slate-900 rounded-full h-1.5 overflow-hidden border border-slate-800">
-                      <div class="h-full rounded-full" :class="getCustomProgressBarBg(calcMateriaPercent(mat))" :style="`width: ${calcMateriaPercent(mat)}%`"></div>
-                    </div>
-                  </div>
-                </div>
-              </template>
-            </div>
-          </div>
-
-          <template x-if="getSelectedMateria()">
-            <div class="space-y-6">
-              <div class="bg-slate-900/80 border border-slate-800/80 rounded-xl p-4 shadow-sm space-y-4 backdrop-blur-sm">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
-                  <div class="flex items-center justify-between sm:justify-start space-x-3 w-full sm:w-auto">
-                    <div class="flex items-center space-x-2.5 min-w-0">
-                      <span class="w-4 h-4 rounded-full shrink-0" :style="`background-color: ${getSelectedMateria().cor}`"></span>
-                      <h3 class="text-base sm:text-lg font-bold text-slate-100 truncate" x-text="getSelectedMateria().nome"></h3>
-                    </div>
-                    
-                    <div class="flex items-center space-x-1 shrink-0 pl-2 border-l border-slate-800">
-                      <button @click.stop="openEditMateriaModal(getSelectedMateria())" class="bg-slate-800 hover:bg-indigo-600 hover:text-white text-slate-300 p-1.5 rounded-lg border border-slate-700 transition flex items-center space-x-1 text-xs" title="Editar Matéria">
-                        <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
-                        <span class="hidden sm:inline">Editar</span>
-                      </button>
-                      <button @click.stop="deleteMateria(getSelectedMateria().id)" class="bg-slate-800 hover:bg-rose-600 hover:text-white text-slate-300 p-1.5 rounded-lg border border-slate-700 transition flex items-center space-x-1 text-xs" title="Excluir Matéria">
-                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                        <span class="hidden sm:inline">Excluir</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div class="flex items-center justify-between sm:justify-end space-x-4 text-xs text-slate-400">
-                    <div>
-                      <span>Progresso: </span>
-                      <span class="font-bold text-slate-200" x-text="calcMateriaPercent(getSelectedMateria()) + '%'"></span>
-                    </div>
-                    <div class="w-24 bg-slate-800 rounded-full h-2 overflow-hidden">
-                      <div class="h-full rounded-full" :class="getCustomProgressBarBg(calcMateriaPercent(getSelectedMateria()))" :style="`width: ${calcMateriaPercent(getSelectedMateria())}%`"></div>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="space-y-2">
-                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                    <label class="text-xs font-semibold text-slate-300">Adicionar Tópicos ao Edital</label>
-                    <span class="text-[10px] sm:text-[11px] text-slate-500">Dica: Separe por ponto final (.) para inserção em massa!</span>
-                  </div>
-                  <div class="flex gap-2">
-                    <input type="text" x-model="newTopicText" @keydown.enter="addTopicToSelectedMateria()" placeholder="Ex: 1. DIREITO TRIBUTÁRIO. 1.1 Vigência da Lei." class="flex-1 bg-slate-950/80 border border-slate-800 rounded-lg px-3.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition">
-                    <button @click="addTopicToSelectedMateria()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-3.5 sm:px-4 py-2 rounded-lg text-xs font-semibold flex items-center space-x-1 transition shrink-0">
-                      <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                      <span class="hidden sm:inline">Adicionar</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="bg-slate-900/80 border border-slate-800/80 rounded-xl overflow-hidden shadow-sm backdrop-blur-sm">
-                <div class="px-4 py-3 bg-slate-850/80 border-b border-slate-800 flex items-center justify-between text-xs font-semibold text-slate-400">
-                  <span>Estrutura de Conteúdo</span>
-                  <div class="flex space-x-2 text-[11px]">
-                    <button @click="expandAllTopics(true)" class="hover:text-slate-200 transition">Expandir Todos</button>
-                    <span>•</span>
-                    <button @click="expandAllTopics(false)" class="hover:text-slate-200 transition">Recolher Todos</button>
-                  </div>
-                </div>
-
-                <div class="divide-y divide-slate-800/60">
-                  <template x-for="(group, gIdx) in getGroupedTopics(getSelectedMateria())" :key="group.parent ? group.parent.id : 'orphans-' + gIdx">
-                    <div class="bg-slate-900/40">
-                      <template x-if="group.parent">
-                        <div class="p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 hover:bg-slate-850/50 transition border-l-2 border-indigo-500/60">
-                          <div class="flex items-start space-x-2.5 flex-1 min-w-0 pt-0.5">
-                            <button @click="group.parent.expandido = !group.parent.expandido; saveAll()" class="p-1 rounded hover:bg-slate-800 text-slate-400 transition shrink-0 mt-0.5">
-                              <i data-lucide="chevron-right" class="w-4 h-4 transition-transform duration-200" :class="group.parent.expandido && 'rotate-90'"></i>
-                            </button>
-                            <button @click="cycleStatus(group.parent)" class="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-md border transition flex items-center space-x-1 mt-0.5" :class="getStatusBadgeClass(group.parent.status)">
-                              <span x-text="getStatusLabel(group.parent.status)"></span>
-                            </button>
-                            <span class="text-xs font-bold whitespace-normal break-words cursor-pointer tracking-wide flex-1 min-w-0 leading-relaxed" :class="group.parent.status === 'concluido' ? 'line-through text-slate-500' : 'text-slate-100'" @click="group.parent.expandido = !group.parent.expandido; saveAll()" x-text="group.parent.nome"></span>
-                            <button @click="cyclePriority(group.parent)" class="shrink-0 text-[10px] px-2 py-0.5 rounded border transition mt-0.5" :class="getPriorityBadgeClass(group.parent.prioridade)">
-                              <span x-text="getPriorityLabel(group.parent.prioridade)"></span>
-                            </button>
-                          </div>
-                          <div class="flex items-center justify-end space-x-1 shrink-0 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-800/60">
-                            <button @click="openAddSubtopicModal(group.parent)" title="Adicionar Subtópicos" class="text-slate-400 hover:text-emerald-400 p-1 rounded hover:bg-slate-800 transition"><i data-lucide="plus-circle" class="w-3.5 h-3.5"></i></button>
-                            <button @click="moveGroup(group.parent.id, 'up')" title="Mover para Cima" class="text-slate-400 hover:text-indigo-400 p-1 rounded hover:bg-slate-800 transition"><i data-lucide="arrow-up" class="w-3.5 h-3.5"></i></button>
-                            <button @click="moveGroup(group.parent.id, 'down')" title="Mover para Baixo" class="text-slate-400 hover:text-indigo-400 p-1 rounded hover:bg-slate-800 transition"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i></button>
-                            <button @click="openEditTopicModal(group.parent)" title="Editar Nome do Assunto" class="text-slate-400 hover:text-indigo-400 p-1 rounded hover:bg-slate-800 transition"><i data-lucide="edit-2" class="w-3.5 h-3.5"></i></button>
-                            <button @click="toggleTopicType(group.parent.id)" title="Transformar em Subtópico" class="text-slate-400 hover:text-indigo-400 p-1 rounded hover:bg-slate-800 transition"><i data-lucide="corner-down-right" class="w-3.5 h-3.5"></i></button>
-                            <button @click="deleteTopic(group.parent.id)" title="Excluir Assunto" class="text-slate-400 hover:text-rose-400 p-1 rounded hover:bg-slate-800 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                          </div>
-                        </div>
-                      </template>
-
-                      <template x-if="group.parent">
-                        <div x-show="group.parent.expandido" x-collapse class="bg-slate-950/60 border-t border-b border-slate-800/40 divide-y divide-slate-800/30">
-                          <template x-for="child in group.children" :key="child.id">
-                            <div class="py-2.5 pl-4 sm:pl-12 pr-3 flex flex-col sm:flex-row sm:items-start justify-between gap-2 hover:bg-slate-800/30 transition">
-                              <div class="flex items-start space-x-2.5 flex-1 min-w-0 pt-0.5">
-                                <i data-lucide="corner-down-right" class="w-3.5 h-3.5 text-slate-600 shrink-0 mt-1"></i>
-                                <button @click="cycleStatus(child)" class="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded border transition mt-0.5" :class="getStatusBadgeClass(child.status)">
-                                  <span x-text="getStatusLabel(child.status)"></span>
-                                </button>
-                                <span :class="child.status === 'concluido' ? 'line-through text-slate-500' : 'text-slate-300'" class="text-xs whitespace-normal break-words flex-1 min-w-0 leading-relaxed" x-text="child.nome"></span>
-                              </div>
-                              <div class="flex items-center justify-end space-x-1 shrink-0">
-                                <button @click="moveSubtopic(child.id, 'up')" title="Mover Subtópico para Cima" class="text-slate-400 hover:text-indigo-400 p-1 rounded hover:bg-slate-800 transition"><i data-lucide="arrow-up" class="w-3.5 h-3.5"></i></button>
-                                <button @click="moveSubtopic(child.id, 'down')" title="Mover Subtópico para Baixo" class="text-slate-400 hover:text-indigo-400 p-1 rounded hover:bg-slate-800 transition"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i></button>
-                                <button @click="openEditTopicModal(child)" title="Editar Nome do Assunto" class="text-slate-400 hover:text-indigo-400 p-1 rounded hover:bg-slate-800 transition"><i data-lucide="edit-2" class="w-3.5 h-3.5"></i></button>
-                                <button @click="toggleTopicType(child.id)" title="Promover a Tópico" class="text-slate-400 hover:text-indigo-400 p-1 rounded hover:bg-slate-800 transition"><i data-lucide="arrow-up-left" class="w-3.5 h-3.5"></i></button>
-                                <button @click="deleteTopic(child.id)" title="Excluir Subtópico" class="text-slate-400 hover:text-rose-400 p-1 rounded hover:bg-slate-800 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                              </div>
-                            </div>
-                          </template>
-                        </div>
-                      </template>
-                    </div>
-                  </template>
-                  
-                  <div x-show="!getSelectedMateria().topicos || getSelectedMateria().topicos.length === 0" class="p-8 text-center text-slate-500 text-xs">
-                    Nenhum tópico cadastrado nesta matéria ainda. Insira acima!
-                  </div>
-                </div>
-              </div>
-            </div>
-          </template>
-        </div>
-
-        <!-- ==================== TAB 3: QUESTÕES E ESTUDOS UNIFICADOS ==================== -->
-        <div x-show="activeTab === 'questoes' || activeTab === 'estudos'" x-cloak class="space-y-6">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-100">Registro de Estudos e Questões</h2>
-              <p class="text-slate-400 text-xs sm:text-sm">Controle seus registros teóricos e resolução de questões no mesmo lugar.</p>
-            </div>
-            
-            <div class="flex flex-wrap items-center gap-2">
-              <!-- BOTÃO FLUTUANTE DO CICLO DE ESTUDO DO DIA -->
-              <button @click="openTodayCyclePopup()"
-                      class="flex-1 sm:flex-none px-3 py-2 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition border shadow-sm relative"
-                      :class="getTodayCycleDeviation().hasDeviation
-                        ? 'bg-rose-600/20 hover:bg-rose-600/30 text-rose-400 border-rose-500/50'
-                        : (studyCycle && studyCycle.active
-                            ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border-amber-500/40'
-                            : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700')">
-                <i data-lucide="calendar-check" class="w-4 h-4"></i>
-                <span>Meta de Hoje</span>
-                <template x-if="studyCycle && studyCycle.active">
-                  <span class="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold bg-black/20"
-                        x-text="`${getTodayCycleStatus().completedToday.length}/${getTodayCycleStatus().allDue.length}`"></span>
-                </template>
-              </button>
-
-              <button @click="downloadExcelTemplate()" class="flex-1 sm:flex-none bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition">
-                <i data-lucide="download" class="w-4 h-4 text-emerald-400"></i>
-                <span class="hidden sm:inline">Baixar Modelo</span>
-                <span class="sm:hidden">Modelo</span>
-              </button>
-              
-              <button @click="$refs.excelFileInput.click()" class="flex-1 sm:flex-none bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition">
-                <i data-lucide="upload" class="w-4 h-4 text-sky-400"></i>
-                <span class="hidden sm:inline">Importar Excel</span>
-                <span class="sm:hidden">Importar</span>
-              </button>
-              <input type="file" x-ref="excelFileInput" @change="importExcelFile($event)" accept=".xlsx, .xls, .csv" class="hidden">
-
-              <button @click="undoLastImport()" x-show="lastImportId" class="w-full sm:w-auto bg-rose-600/20 hover:bg-rose-600/30 text-rose-400 border border-rose-500/30 px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition shadow">
-                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
-                <span>Desfazer Importação</span>
-              </button>
-
-              <button @click="openAddQuestaoModal()" class="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition shadow-lg shadow-indigo-600/20">
-                <i data-lucide="plus" class="w-4 h-4"></i>
-                <span>Novo Registro</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- ALERTA PERSISTENTE DE DESVIO DO CICLO DE ESTUDO DO DIA -->
-          <div x-show="getTodayCycleDeviation().hasDeviation" x-cloak
-               class="bg-rose-950/40 border-2 border-rose-500/70 rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
-            <div class="flex items-start space-x-3">
-              <div class="p-2 rounded-lg bg-rose-500/20 text-rose-400 shrink-0 mt-0.5">
-                <i data-lucide="alert-octagon" class="w-5 h-5"></i>
-              </div>
-              <div class="space-y-1">
-                <div class="text-xs sm:text-sm font-extrabold text-rose-400">
-                  Atenção: Desvio do Ciclo de Estudo de Hoje!
-                </div>
-                <p class="text-xs text-slate-200 leading-relaxed">
-                  Você registrou estudo em <strong class="text-rose-300" x-text="getTodayCycleDeviation().offCycleStudied.join(', ')"></strong> hoje, mas ainda há matérias programadas pendentes:
-                  <strong class="text-amber-300" x-text="getTodayCycleDeviation().pendingSubjects.map(s => s.nome).join(', ')"></strong>.
-                  <span class="block text-[11px] text-slate-400 mt-0.5">Este alerta só será encerrado quando você registrar o estudo das matérias pendentes de hoje.</span>
-                </p>
-              </div>
-            </div>
-            <div class="flex items-center space-x-2 shrink-0">
-              <button @click="openTodayCyclePopup()"
-                      class="bg-rose-600 hover:bg-rose-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 shadow">
-                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
-                <span>Ver Pendentes</span>
-              </button>
-            </div>
-          </div>
-<!-- LINHA DO TEMPO DOS MINI CARDS -->
+          <!-- LINHA DO TEMPO DOS MINI CARDS -->
           <div class="bg-slate-900/80 border border-slate-800/80 rounded-xl p-3.5 sm:p-4 shadow-sm backdrop-blur-sm space-y-3">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800">
               <div class="flex items-center space-x-2 text-xs font-bold text-slate-200 uppercase tracking-wider">
@@ -1890,7 +1425,7 @@
       </main>
 
       <!-- BARRA DE NAVEGAÇÃO INFERIOR FIXA PARA DISPOSITIVOS MÓVEIS -->
-      <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-slate-900/95 backdrop-blur-lg border-t border-slate-800 z-40 flex justify-around items-center h-14 px-1">
+      <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-slate-900/95 backdrop-blur-lg border-t border-slate-800 z-40 flex justify-around items-center h-14 px-2">
         <template x-for="tab in tabs" :key="tab.id">
           <button @click="setActiveTab(tab.id)"
                   class="flex flex-col items-center justify-center flex-1 py-1 text-[10px] font-medium transition-colors"
@@ -1899,286 +1434,12 @@
             <span x-text="tab.label.split(' ')[0]"></span>
           </button>
         </template>
-        <button @click="openStudyCycleModal()"
-                class="flex flex-col items-center justify-center flex-1 py-1 text-[10px] font-medium text-indigo-400">
-          <i data-lucide="repeat" class="w-4 h-4 mb-0.5"></i>
-          <span>Ciclo</span>
-        </button>
       </nav>
 
     </div>
   </div>
-<!-- ==================== MODAIS / POP-UPS ==================== -->
 
-  <!-- POPUP DE BUSCA RÁPIDA GLOBAL -->
-  <div x-show="showQuickSearchModal" x-cloak class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" @click.self="showQuickSearchModal = false">
-    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 w-full max-w-2xl space-y-4 shadow-2xl flex flex-col">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <div class="flex items-center space-x-2 text-indigo-400">
-          <i data-lucide="search" class="w-5 h-5"></i>
-          <h3 class="font-bold text-slate-100 text-base">Filtro de Busca Rápida</h3>
-        </div>
-        <button @click="showQuickSearchModal = false" class="text-slate-400 hover:text-white p-1">
-          <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
-      </div>
-
-      <div class="space-y-2.5">
-        <div class="relative">
-          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-3"></i>
-          <input type="text" x-ref="quickSearchInput" x-model="quickSearchQuery"
-                 placeholder="Digite matéria, assunto do edital, anotação, data ou gargalo..."
-                 class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-9 py-2.5 text-xs sm:text-sm text-slate-100 focus:outline-none focus:border-indigo-500">
-          <button x-show="quickSearchQuery" @click="quickSearchQuery = ''" class="absolute right-3 top-2.5 text-slate-400 hover:text-white">
-            <i data-lucide="x-circle" class="w-4 h-4"></i>
-          </button>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-          <button @click="quickSearchScope = 'all'" :class="quickSearchScope === 'all' ? 'bg-indigo-600 text-white font-bold' : 'bg-slate-850 text-slate-300 border border-slate-700'" class="px-2.5 py-1 rounded-lg transition">Tudo</button>
-          <button @click="quickSearchScope = 'materias'" :class="quickSearchScope === 'materias' ? 'bg-indigo-600 text-white font-bold' : 'bg-slate-850 text-slate-300 border border-slate-700'" class="px-2.5 py-1 rounded-lg transition">Matérias & Edital</button>
-          <button @click="quickSearchScope = 'estudos'" :class="quickSearchScope === 'estudos' ? 'bg-indigo-600 text-white font-bold' : 'bg-slate-850 text-slate-300 border border-slate-700'" class="px-2.5 py-1 rounded-lg transition">Estudos & Questões</button>
-          <button @click="quickSearchScope = 'gargalos'" :class="quickSearchScope === 'gargalos' ? 'bg-indigo-600 text-white font-bold' : 'bg-slate-850 text-slate-300 border border-slate-700'" class="px-2.5 py-1 rounded-lg transition">Gargalos</button>
-        </div>
-      </div>
-
-      <div class="max-h-80 overflow-y-auto space-y-2 pr-1">
-        <template x-if="!quickSearchQuery.trim()">
-          <div class="py-10 text-center text-xs text-slate-400">
-            Comece a digitar para filtrar instantaneamente todo o seu banco de dados.
-          </div>
-        </template>
-
-        <template x-if="quickSearchQuery.trim() && getQuickSearchResults().length === 0">
-          <div class="py-10 text-center text-xs text-slate-400">
-            Nenhum resultado encontrado para "<strong x-text="quickSearchQuery"></strong>".
-          </div>
-        </template>
-
-        <template x-for="res in getQuickSearchResults()" :key="res.uid">
-          <div @click="navigateFromQuickSearch(res)"
-               class="bg-slate-850/90 hover:bg-slate-800 border border-slate-800 hover:border-indigo-400 rounded-xl p-3 flex items-start justify-between gap-3 cursor-pointer transition">
-            <div class="min-w-0 flex-1 space-y-1">
-              <div class="flex items-center space-x-2">
-                <span class="text-[10px] font-bold px-2 py-0.5 rounded border shrink-0" :class="res.badgeClass" x-text="res.typeLabel"></span>
-                <span class="text-xs font-bold text-slate-100 truncate" x-text="res.title"></span>
-              </div>
-              <p class="text-[11px] text-slate-400 line-clamp-2" x-text="res.subtitle"></p>
-            </div>
-            <span class="text-[10px] font-mono text-indigo-400 shrink-0 self-center">Abrir →</span>
-          </div>
-        </template>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL MONTAGEM DO CICLO DE ESTUDO -->
-  <div x-show="showStudyCycleModal" x-cloak class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" @click.self="showStudyCycleModal = false">
-    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 w-full max-w-xl space-y-4 shadow-2xl flex flex-col max-h-[90vh]">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <div class="flex items-center space-x-2 text-indigo-400">
-          <i data-lucide="repeat" class="w-5 h-5"></i>
-          <div>
-            <h3 class="font-bold text-slate-100 text-base">Montagem do Ciclo de Estudo</h3>
-            <p class="text-[11px] text-slate-400">Configure a recorrência geral ou personalizada por matéria.</p>
-          </div>
-        </div>
-        <button @click="showStudyCycleModal = false" class="text-slate-400 hover:text-white p-1">
-          <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
-      </div>
-
-      <div class="space-y-4 overflow-y-auto pr-1">
-        <!-- Intervalo Padrão e Prazo Opcional -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-850/80 border border-slate-800 p-3.5 rounded-xl">
-          <div>
-            <label class="text-xs font-semibold text-slate-300 block mb-1">Repetir a cada (dias) — Geral</label>
-            <div class="flex items-center space-x-2">
-              <input type="number" min="1" max="90" x-model.number="cycleDraft.defaultIntervalDays"
-                     class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
-              <span class="text-xs text-slate-400 shrink-0">dias</span>
-            </div>
-            <p class="text-[10px] text-slate-500 mt-1">Aplicado às matérias sem intervalo específico.</p>
-          </div>
-
-          <div>
-            <label class="text-xs font-semibold text-slate-300 block mb-1">Prazo para encerrar (Opcional)</label>
-            <div class="flex items-center space-x-1.5">
-              <input type="date" x-model="cycleDraft.endDate"
-                     class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
-              <button x-show="cycleDraft.endDate" @click="cycleDraft.endDate = ''" type="button"
-                      class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-2 rounded-lg text-[10px] font-semibold shrink-0"
-                      title="Remover prazo">
-                Sem prazo
-              </button>
-            </div>
-            <p class="text-[10px] text-slate-500 mt-1">Deixe vazio para ciclo contínuo.</p>
-          </div>
-        </div>
-
-        <!-- Seleção de Matérias -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold text-slate-200">
-              Matérias no Ciclo (<span x-text="Object.keys(cycleDraft.subjects || {}).length"></span>/<span x-text="materias.length"></span>)
-            </span>
-            <div class="flex items-center space-x-2">
-              <button @click="selectAllCycleSubjects()" type="button"
-                      class="text-[11px] font-semibold bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 px-2.5 py-1 rounded-lg transition">
-                Selecionar Todas
-              </button>
-              <button @click="clearAllCycleSubjects()" type="button"
-                      class="text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-2.5 py-1 rounded-lg transition">
-                Limpar
-              </button>
-            </div>
-          </div>
-
-          <div class="space-y-2 max-h-64 overflow-y-auto pr-1">
-            <template x-for="mat in materias" :key="'cyc_' + mat.id">
-              <div class="bg-slate-850/80 border rounded-xl p-2.5 flex items-center justify-between gap-3 transition"
-                   :class="isSubjectInCycleDraft(mat.id) ? 'border-indigo-500/50 bg-indigo-600/10' : 'border-slate-800 opacity-80'">
-                
-                <label class="flex items-center space-x-2.5 min-w-0 flex-1 cursor-pointer">
-                  <input type="checkbox"
-                         :checked="isSubjectInCycleDraft(mat.id)"
-                         @change="toggleSubjectInCycleDraft(mat.id)"
-                         class="rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-0 w-4 h-4 shrink-0">
-                  <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="`background-color: ${mat.cor || '#6366f1'}`"></span>
-                  <span class="text-xs font-bold text-slate-100 truncate" x-text="mat.nome"></span>
-                </label>
-
-                <div class="flex items-center space-x-1.5 shrink-0" x-show="isSubjectInCycleDraft(mat.id)">
-                  <span class="text-[10px] text-slate-400">A cada</span>
-                  <input type="number" min="1" max="90"
-                         :value="cycleDraft.subjects[mat.id]?.customInterval || ''"
-                         @input="setCustomSubjectInterval(mat.id, $event.target.value)"
-                         :placeholder="cycleDraft.defaultIntervalDays"
-                         class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
-                         title="Deixe em branco para usar o intervalo geral">
-                  <span class="text-[10px] text-slate-400">d</span>
-                </div>
-              </div>
-            </template>
-          </div>
-        </div>
-      </div>
-
-      <div class="flex items-center justify-between pt-3 border-t border-slate-800">
-        <button x-show="studyCycle && studyCycle.active" @click="disableStudyCycle()" type="button"
-                class="text-xs font-semibold text-rose-400 hover:underline">
-          Desativar Ciclo
-        </button>
-        <div class="flex items-center space-x-2 ml-auto">
-          <button @click="showStudyCycleModal = false" type="button" class="px-3.5 py-1.5 text-xs text-slate-400 hover:text-slate-200">Cancelar</button>
-          <button @click="saveStudyCycle()" type="button" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-1.5 rounded-lg text-xs font-semibold shadow">
-            Salvar Ciclo
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- POPUP FLUTUANTE: MATÉRIAS DO DIA NO CICLO DE ESTUDO -->
-  <div x-show="showTodayCyclePopup" x-cloak class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" @click.self="showTodayCyclePopup = false">
-    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 w-full max-w-md space-y-4 shadow-2xl">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <div class="flex items-center space-x-2 text-indigo-400">
-          <i data-lucide="calendar-check" class="w-5 h-5"></i>
-          <div>
-            <h3 class="font-bold text-slate-100 text-base">Matérias para Estudar Hoje</h3>
-            <p class="text-[11px] text-slate-400" x-text="formatDate(new Date().toISOString().split('T')[0])"></p>
-          </div>
-        </div>
-        <button @click="showTodayCyclePopup = false" class="text-slate-400 hover:text-white p-1">
-          <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
-      </div>
-
-      <template x-if="!studyCycle || !studyCycle.active">
-        <div class="py-6 text-center space-y-3">
-          <p class="text-xs text-slate-400">Você ainda não ativou um ciclo de estudo.</p>
-          <button @click="showTodayCyclePopup = false; openStudyCycleModal()"
-                  class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-semibold">
-            Montar Ciclo de Estudo
-          </button>
-        </div>
-      </template>
-
-      <template x-if="studyCycle && studyCycle.active">
-        <div class="space-y-3">
-          <!-- Prazo do ciclo, se houver -->
-          <template x-if="studyCycle.endDate">
-            <div class="bg-slate-850/80 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between text-[11px]">
-              <span class="text-slate-400">Prazo do ciclo: <strong class="text-slate-200 font-mono" x-text="formatDate(studyCycle.endDate)"></strong></span>
-              <span class="font-bold text-indigo-400 font-mono" x-text="calcCountdown(studyCycle.endDate).days + ' dias restantes'"></span>
-            </div>
-          </template>
-
-          <!-- Alerta dentro do popup se houve desvio hoje -->
-          <template x-if="getTodayCycleDeviation().hasDeviation">
-            <div class="bg-rose-950/40 border border-rose-500/50 rounded-xl p-3 text-xs space-y-1">
-              <div class="font-bold text-rose-400 flex items-center space-x-1.5">
-                <i data-lucide="alert-triangle" class="w-4 h-4"></i>
-                <span>Desvio detectado hoje</span>
-              </div>
-              <p class="text-slate-200 text-[11px]">
-                Você estudou <strong x-text="getTodayCycleDeviation().offCycleStudied.join(', ')"></strong> fora da meta. Registre as matérias pendentes abaixo para remover o alerta.
-              </p>
-            </div>
-          </template>
-
-          <div class="space-y-2 max-h-64 overflow-y-auto pr-1">
-            <template x-if="getTodayCycleStatus().allDue.length === 0">
-              <div class="py-6 text-center text-xs text-emerald-400 font-semibold bg-emerald-950/20 border border-emerald-500/30 rounded-xl">
-                Nenhuma matéria pendente para hoje! Todas estão em dia com seus intervalos.
-              </div>
-            </template>
-
-            <template x-for="item in getTodayCycleStatus().allDue" :key="item.id">
-              <div class="border rounded-xl p-3 flex items-center justify-between gap-2"
-                   :class="item.doneToday ? 'bg-emerald-950/20 border-emerald-500/30' : 'bg-slate-850/90 border-slate-800'">
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-center space-x-2">
-                    <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="`background-color: ${item.cor}`"></span>
-                    <span class="text-xs font-bold truncate" :class="item.doneToday ? 'line-through text-slate-400' : 'text-slate-100'" x-text="item.nome"></span>
-                  </div>
-                  <div class="text-[10px] text-slate-400 mt-0.5 pl-4">
-                    <span x-text="`A cada ${item.interval} dia(s)`"></span>
-                    <span x-show="item.overdueDays > 0 && !item.doneToday" class="text-amber-400 font-semibold ml-1" x-text="`• Atrasada ${item.overdueDays}d`"></span>
-                  </div>
-                </div>
-
-                <div class="shrink-0">
-                  <template x-if="item.doneToday">
-                    <span class="text-[11px] font-bold text-emerald-400 flex items-center space-x-1">
-                      <i data-lucide="check-circle-2" class="w-4 h-4"></i>
-                      <span>Estudada</span>
-                    </span>
-                  </template>
-                  <template x-if="!item.doneToday">
-                    <button @click="registerStudyForCycleSubject(item.nome)"
-                            class="bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1 rounded-lg text-[11px] font-semibold">
-                      Registrar
-                    </button>
-                  </template>
-                </div>
-              </div>
-            </template>
-          </div>
-        </div>
-      </template>
-
-      <div class="flex items-center justify-between pt-2 border-t border-slate-800">
-        <button @click="showTodayCyclePopup = false; openStudyCycleModal()" class="text-xs font-semibold text-indigo-400 hover:underline">
-          Configurar Ciclo →
-        </button>
-        <button @click="showTodayCyclePopup = false" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-1.5 rounded-lg text-xs font-semibold">
-          Fechar
-        </button>
-      </div>
-    </div>
-  </div>
+  <!-- ==================== MODAIS / POP-UPS ==================== -->
 
   <!-- POP-UP INTERATIVO: GARGALOS ATIVOS POR MATÉRIA -->
   <div x-show="showBottlenecksPopup" x-cloak class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" @click.self="showBottlenecksPopup = false">
@@ -2247,7 +1508,7 @@
     </div>
   </div>
 
-  <!-- MODAL DETALHES DA PROVA -->
+  <!-- MODAL DETALHES DA PROVA (EXIBE PONTOS FRACOS AO CLICAR NA PROVA) -->
   <div x-show="showExamDetailsModal" x-cloak class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" @click.self="showExamDetailsModal = false">
     <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 w-full max-w-md space-y-4 shadow-2xl" x-if="activeExamDetail">
       <div class="flex items-start justify-between gap-2 border-b border-slate-800 pb-3">
@@ -2296,7 +1557,8 @@
       </div>
     </div>
   </div>
-<!-- MODAL ESTATÍSTICAS DETALHADAS -->
+
+  <!-- MODAL ESTATÍSTICAS DETALHADAS -->
   <div x-show="showDetailedStatsModal" x-cloak class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 w-full max-w-4xl space-y-4 sm:space-y-6 shadow-2xl max-h-[90vh] overflow-y-auto">
       
@@ -2431,7 +1693,7 @@
     </div>
   </div>
 
-  <!-- MODAL NOVA / EDITAR PROVA -->
+  <!-- MODAL NOVA / EDITAR PROVA (COM NOTA, NOTA MÁXIMA E PONTOS FRACOS) -->
   <div x-show="showExamModal" x-cloak class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 w-full max-w-md space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
       <h3 class="font-bold text-slate-100 text-base" x-text="editingExamId ? 'Editar Prova' : 'Nova Prova'"></h3>
@@ -2566,7 +1828,7 @@
     </div>
   </div>
 
-  <!-- MODAL REGISTRAR / EDITAR ESTUDO & QUESTÕES -->
+  <!-- MODAL REGISTRAR / EDITAR ESTUDO & QUESTÕES (DIGITAÇÃO LIVRE SEM SUGESTÕES) -->
   <div x-show="showQuestaoModal" x-cloak class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-5 w-full max-w-lg space-y-3 sm:space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
@@ -2780,27 +2042,6 @@
         lastImportId: null,
         showAccuracyPercent: false,
 
-        // Busca Rápida
-        showQuickSearchModal: false,
-        quickSearchQuery: '',
-        quickSearchScope: 'all',
-
-        // Ciclo de Estudo
-        studyCycle: {
-          active: false,
-          defaultIntervalDays: 3,
-          endDate: '',
-          startDate: new Date().toISOString().split('T')[0],
-          subjects: {}
-        },
-        showStudyCycleModal: false,
-        cycleDraft: {
-          defaultIntervalDays: 3,
-          endDate: '',
-          subjects: {}
-        },
-        showTodayCyclePopup: false,
-
         expandedDashboardMateriaId: null,
         showBottlenecksPopup: false,
         selectedPopupBottleneckMateria: null,
@@ -2922,270 +2163,6 @@
           this.refreshIcons();
         },
 
-        // ==================== BUSCA RÁPIDA ====================
-        openQuickSearchModal() {
-          this.quickSearchQuery = '';
-          this.quickSearchScope = 'all';
-          this.showQuickSearchModal = true;
-          this.refreshIcons();
-          this.$nextTick(() => {
-            if (this.$refs.quickSearchInput) this.$refs.quickSearchInput.focus();
-          });
-        },
-
-        getQuickSearchResults() {
-          const q = (this.quickSearchQuery || '').trim().toLowerCase();
-          if (!q) return [];
-          const results = [];
-
-          if (this.quickSearchScope === 'all' || this.quickSearchScope === 'materias') {
-            this.materias.forEach(mat => {
-              if ((mat.nome || '').toLowerCase().includes(q)) {
-                results.push({
-                  uid: 'qs_mat_' + mat.id,
-                  type: 'materia',
-                  typeLabel: 'Matéria',
-                  badgeClass: 'bg-indigo-600/20 text-indigo-300 border-indigo-500/30',
-                  title: mat.nome,
-                  subtitle: `${(mat.topicos || []).length} tópicos cadastrados • Progresso: ${this.calcMateriaPercent(mat)}%`,
-                  materiaId: mat.id
-                });
-              }
-              (mat.topicos || []).forEach(top => {
-                if ((top.nome || '').toLowerCase().includes(q)) {
-                  results.push({
-                    uid: 'qs_top_' + top.id,
-                    type: 'topico',
-                    typeLabel: 'Tópico do Edital',
-                    badgeClass: 'bg-sky-600/10 text-sky-300 border-sky-500/30',
-                    title: top.nome,
-                    subtitle: `Matéria: ${mat.nome} • Status: ${this.getStatusLabel(top.status)}`,
-                    materiaId: mat.id,
-                    topicId: top.id
-                  });
-                }
-              });
-            });
-          }
-
-          if (this.quickSearchScope === 'all' || this.quickSearchScope === 'estudos') {
-            this.questoes.forEach(item => {
-              const hay = `${item.materia || ''} ${item.assunto || ''} ${item.anotacao || ''} ${item.tipo || ''} ${this.formatDate(item.data)}`.toLowerCase();
-              if (hay.includes(q)) {
-                results.push({
-                  uid: 'qs_q_' + item.id,
-                  type: 'questao',
-                  typeLabel: item.tipo || 'Registro',
-                  badgeClass: 'bg-emerald-600/20 text-emerald-300 border-emerald-500/30',
-                  title: `${item.materia}${item.assunto ? ' — ' + item.assunto : ''}`,
-                  subtitle: `${this.formatDate(item.data)}${item.total > 0 ? ` • ${item.acertos}/${item.total} (${this.calcItemPercent(item)}%)` : ''}${item.anotacao ? ' • ' + item.anotacao : ''}`,
-                  date: item.data
-                });
-              }
-            });
-          }
-
-          if (this.quickSearchScope === 'all' || this.quickSearchScope === 'gargalos') {
-            this.gargalos.forEach(g => {
-              const hay = `${g.materia || ''} ${g.titulo || ''} ${g.descricao || ''}`.toLowerCase();
-              if (hay.includes(q)) {
-                results.push({
-                  uid: 'qs_g_' + g.id,
-                  type: 'gargalo',
-                  typeLabel: g.resolvido ? 'Gargalo Resolvido' : 'Gargalo Pendente',
-                  badgeClass: g.resolvido ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-                  title: `${g.materia}: ${g.titulo}`,
-                  subtitle: g.descricao || 'Sem descrição adicional.',
-                  gargaloId: g.id
-                });
-              }
-            });
-          }
-
-          return results.slice(0, 40);
-        },
-
-        navigateFromQuickSearch(res) {
-          this.showQuickSearchModal = false;
-          if (res.type === 'materia' || res.type === 'topico') {
-            this.selectedMateriaId = res.materiaId;
-            if (res.type === 'topico') {
-              const mat = this.materias.find(m => m.id === res.materiaId);
-              if (mat && mat.topicos) {
-                mat.topicos.forEach(t => { if (!t.eSubtopico) t.expandido = true; });
-              }
-            }
-            this.setActiveTab('materias');
-          } else if (res.type === 'questao') {
-            this.selectedDateFilter = res.date;
-            this.setActiveTab('questoes');
-          } else if (res.type === 'gargalo') {
-            this.setActiveTab('gargalos');
-          }
-        },
-
-        // ==================== CICLO DE ESTUDO & ALERTA DE DESVIO ====================
-        openStudyCycleModal() {
-          const current = this.studyCycle || { active: false, defaultIntervalDays: 3, endDate: '', subjects: {} };
-          this.cycleDraft = {
-            defaultIntervalDays: Number(current.defaultIntervalDays) || 3,
-            endDate: current.endDate || '',
-            subjects: JSON.parse(JSON.stringify(current.subjects || {}))
-          };
-          this.showStudyCycleModal = true;
-          this.refreshIcons();
-        },
-
-        isSubjectInCycleDraft(matId) {
-          return !!(this.cycleDraft.subjects && this.cycleDraft.subjects[matId]);
-        },
-
-        toggleSubjectInCycleDraft(matId) {
-          if (!this.cycleDraft.subjects) this.cycleDraft.subjects = {};
-          if (this.cycleDraft.subjects[matId]) {
-            delete this.cycleDraft.subjects[matId];
-          } else {
-            this.cycleDraft.subjects[matId] = { customInterval: '' };
-          }
-        },
-
-        selectAllCycleSubjects() {
-          const map = {};
-          this.materias.forEach(m => {
-            const prev = (this.cycleDraft.subjects && this.cycleDraft.subjects[m.id]) ? this.cycleDraft.subjects[m.id].customInterval : '';
-            map[m.id] = { customInterval: prev || '' };
-          });
-          this.cycleDraft.subjects = map;
-        },
-
-        clearAllCycleSubjects() {
-          this.cycleDraft.subjects = {};
-        },
-
-        setCustomSubjectInterval(matId, val) {
-          if (!this.cycleDraft.subjects[matId]) return;
-          const num = parseInt(val, 10);
-          this.cycleDraft.subjects[matId].customInterval = (!isNaN(num) && num > 0) ? num : '';
-        },
-
-        saveStudyCycle() {
-          const todayStr = new Date().toISOString().split('T')[0];
-          const selectedKeys = Object.keys(this.cycleDraft.subjects || {});
-          this.studyCycle = {
-            active: selectedKeys.length > 0,
-            defaultIntervalDays: Math.max(1, Number(this.cycleDraft.defaultIntervalDays) || 3),
-            endDate: this.cycleDraft.endDate || '',
-            startDate: (this.studyCycle && this.studyCycle.startDate) ? this.studyCycle.startDate : todayStr,
-            subjects: JSON.parse(JSON.stringify(this.cycleDraft.subjects || {}))
-          };
-          this.showStudyCycleModal = false;
-          this.saveAll();
-          this.refreshIcons();
-        },
-
-        disableStudyCycle() {
-          this.studyCycle.active = false;
-          this.showStudyCycleModal = false;
-          this.saveAll();
-          this.refreshIcons();
-        },
-
-        openTodayCyclePopup() {
-          this.showTodayCyclePopup = true;
-          this.refreshIcons();
-        },
-
-        registerStudyForCycleSubject(matNome) {
-          this.showTodayCyclePopup = false;
-          const todayStr = new Date().toISOString().split('T')[0];
-          this.openAddQuestaoModalForDate(todayStr);
-          this.modalQuestaoMateria = matNome;
-        },
-
-        getTodayCycleStatus() {
-          const todayStr = new Date().toISOString().split('T')[0];
-          if (!this.studyCycle || !this.studyCycle.active || !this.studyCycle.subjects) {
-            return { allDue: [], pending: [], completedToday: [] };
-          }
-          if (this.studyCycle.endDate && todayStr > this.studyCycle.endDate) {
-            return { allDue: [], pending: [], completedToday: [] };
-          }
-
-          const todayDate = new Date(todayStr + 'T00:00:00');
-          const defaultInt = Math.max(1, Number(this.studyCycle.defaultIntervalDays) || 3);
-          const startDateStr = this.studyCycle.startDate || todayStr;
-
-          const allDue = [];
-          const pending = [];
-          const completedToday = [];
-
-          Object.keys(this.studyCycle.subjects).forEach(matId => {
-            const mat = this.materias.find(m => m.id === matId);
-            if (!mat) return;
-
-            const cfg = this.studyCycle.subjects[matId] || {};
-            const interval = (cfg.customInterval && Number(cfg.customInterval) > 0) ? Number(cfg.customInterval) : defaultInt;
-
-            const matRecords = this.questoes.filter(q => this.isSameMateria(mat.nome, q.materia) && q.data);
-            const doneToday = matRecords.some(q => q.data === todayStr);
-
-            const previousRecords = matRecords.filter(q => q.data < todayStr).sort((a, b) => b.data.localeCompare(a.data));
-            const lastDateStr = previousRecords.length > 0 ? previousRecords[0].data : startDateStr;
-
-            const lastDate = new Date(lastDateStr + 'T00:00:00');
-            const diffDays = Math.floor((todayDate - lastDate) / (1000 * 60 * 60 * 24));
-
-            const isDue = doneToday || previousRecords.length === 0 || diffDays >= interval;
-            if (isDue) {
-              const overdueDays = previousRecords.length > 0 ? Math.max(0, diffDays - interval) : 0;
-              const entry = {
-                id: mat.id,
-                nome: mat.nome,
-                cor: mat.cor || '#6366f1',
-                interval,
-                doneToday,
-                overdueDays
-              };
-              allDue.push(entry);
-              if (doneToday) completedToday.push(entry);
-              else pending.push(entry);
-            }
-          });
-
-          return { allDue, pending, completedToday };
-        },
-
-        getTodayCycleDeviation() {
-          const todayStr = new Date().toISOString().split('T')[0];
-          const status = this.getTodayCycleStatus();
-          if (!this.studyCycle || !this.studyCycle.active || status.pending.length === 0) {
-            return { hasDeviation: false, offCycleStudied: [], pendingSubjects: [] };
-          }
-
-          const todayRecords = this.questoes.filter(q => q.data === todayStr);
-          if (todayRecords.length === 0) {
-            return { hasDeviation: false, offCycleStudied: [], pendingSubjects: status.pending };
-          }
-
-          const dueNames = status.allDue.map(d => d.nome);
-          const offCycleSet = new Set();
-
-          todayRecords.forEach(rec => {
-            const matchesDue = dueNames.some(dn => this.isSameMateria(dn, rec.materia));
-            if (!matchesDue && rec.materia) {
-              offCycleSet.add(rec.materia);
-            }
-          });
-
-          const offCycleStudied = Array.from(offCycleSet);
-          return {
-            hasDeviation: offCycleStudied.length > 0 && status.pending.length > 0,
-            offCycleStudied,
-            pendingSubjects: status.pending
-          };
-        },
-
-        // ==================== AUTENTICAÇÃO E SINCRONIZAÇÃO ====================
         async handleLogin() {
           if (!supabaseClient) {
             this.loginError = 'Cliente Supabase não inicializado.';
@@ -3561,16 +2538,6 @@
             this.applyThemeClass();
           }
 
-          if (loaded.studyCycle) {
-            this.studyCycle = {
-              active: !!loaded.studyCycle.active,
-              defaultIntervalDays: Number(loaded.studyCycle.defaultIntervalDays) || 3,
-              endDate: loaded.studyCycle.endDate || '',
-              startDate: loaded.studyCycle.startDate || new Date().toISOString().split('T')[0],
-              subjects: loaded.studyCycle.subjects || {}
-            };
-          }
-
           if (loaded.materias && loaded.materias.length > 0) {
             this.materias = loaded.materias.map(m => {
               m.topicos = (m.topicos || []).map(t => {
@@ -3671,7 +2638,6 @@
           if (!this.isLoaded) return;
           const payload = {
             themeMode: this.themeMode,
-            studyCycle: this.studyCycle,
             materias: this.materias,
             questoes: this.questoes,
             estudos: this.questoes,
@@ -4398,9 +3364,6 @@
         deleteMateria(matId) {
           if (!matId) return;
           this.materias = this.materias.filter(m => m.id !== matId);
-          if (this.studyCycle && this.studyCycle.subjects && this.studyCycle.subjects[matId]) {
-            delete this.studyCycle.subjects[matId];
-          }
           this.ensureValidSelection();
           this.saveAll();
           this.refreshIcons();
@@ -4416,63 +3379,40 @@
           return Math.round((this.calcMateriaCompleted(mat) / mat.topicos.length) * 100);
         },
 
-        countCompletedTopics() {
-          return this.materias.reduce((acc, m) => acc + this.calcMateriaCompleted(m), 0);
-        },
-
-        countTotalTopics() {
-          return this.materias.reduce((acc, m) => acc + (m.topicos ? m.topicos.length : 0), 0);
-        },
-
+        countCompletedTopics() { return this.materias.reduce((acc, m) => acc + this.calcMateriaCompleted(m), 0); },
+        countTotalTopics() { return this.materias.reduce((acc, m) => acc + (m.topicos ? m.topicos.length : 0), 0); },
         calcOverallProgress() {
           const total = this.countTotalTopics();
-          if (total === 0) return 0;
-          return Math.round((this.countCompletedTopics() / total) * 100);
+          return total === 0 ? 0 : Math.round((this.countCompletedTopics() / total) * 100);
         },
 
-        calcTotalQuestions() {
-          return this.questoes.reduce((acc, q) => acc + (Number(q.total) || 0), 0);
-        },
-
-        calcTotalRights() {
-          return this.questoes.reduce((acc, q) => acc + (Number(q.acertos) || 0), 0);
-        },
-
+        calcTotalQuestions() { return this.questoes.reduce((acc, q) => acc + (Number(q.total) || 0), 0); },
+        calcTotalRights() { return this.questoes.reduce((acc, q) => acc + (Number(q.acertos) || 0), 0); },
         calcOverallAccuracy() {
           const total = this.calcTotalQuestions();
-          if (total === 0) return 0;
-          return Math.round((this.calcTotalRights() / total) * 100);
-        },
-
-        countActiveBottlenecks() {
-          return this.gargalos.filter(g => !g.resolvido).length;
+          return total === 0 ? 0 : Math.round((this.calcTotalRights() / total) * 100);
         },
 
         calcStudyStreak() {
-          const dates = this.questoes.map(q => q.data).filter(Boolean);
-          if (dates.length === 0) return { days: 0, weeks: 0 };
-          dates.sort();
-          const first = new Date(dates[0] + 'T00:00:00');
+          const allDates = [];
+          this.questoes.forEach(q => { if (q.data) allDates.push(new Date(q.data)); });
+          if (allDates.length === 0) return { days: 0, weeks: 0 };
+          const oldest = new Date(Math.min(...allDates));
           const today = new Date();
-          today.setHours(0, 0, 0, 0);
-          const diffDays = Math.max(1, Math.floor((today - first) / (1000 * 60 * 60 * 24)) + 1);
-          return { days: diffDays, weeks: Math.floor(diffDays / 7) };
+          oldest.setHours(0,0,0,0);
+          today.setHours(0,0,0,0);
+          const diffDays = Math.max(0, Math.floor((today - oldest) / (1000 * 60 * 60 * 24)) + 1);
+          return { days: diffDays, weeks: (diffDays / 7).toFixed(1) };
         },
 
         calcCountdown(dateStr) {
-          if (!dateStr) return { days: 0 };
+          if (!dateStr) return { days: 0, weeks: 0 };
           const target = new Date(dateStr + 'T00:00:00');
           const today = new Date();
-          today.setHours(0, 0, 0, 0);
-          const diff = Math.ceil((target - today) / (1000 * 60 * 60 * 24));
-          return { days: Math.max(0, diff) };
-        },
-
-        formatDate(dateStr) {
-          if (!dateStr) return '';
-          const parts = dateStr.split('-');
-          if (parts.length !== 3) return dateStr;
-          return `${parts[2]}/${parts[1]}/${parts[0].slice(-2)}`;
+          today.setHours(0,0,0,0);
+          let diffDays = Math.ceil((target - today) / (1000 * 60 * 60 * 24));
+          if (diffDays < 0) diffDays = 0;
+          return { days: diffDays, weeks: (diffDays / 7).toFixed(1) };
         },
 
         openAddExamModal() {
@@ -4496,28 +3436,21 @@
         },
 
         saveExamModal() {
-          if (!this.modalExamTitle.trim() || !this.modalExamDate) return;
+          if (!this.modalExamTitle.trim()) return;
+          const payload = {
+            title: this.modalExamTitle.trim(),
+            date: this.modalExamDate,
+            score: this.modalExamScore,
+            maxScore: this.modalExamMaxScore || '100',
+            weakPoints: this.modalExamWeakPoints ? this.modalExamWeakPoints.trim() : ''
+          };
           if (this.editingExamId) {
             const ex = this.exams.find(e => e.id === this.editingExamId);
-            if (ex) {
-              ex.title = this.modalExamTitle.trim();
-              ex.date = this.modalExamDate;
-              ex.score = this.modalExamScore;
-              ex.maxScore = this.modalExamMaxScore || '100';
-              ex.weakPoints = this.modalExamWeakPoints || '';
-            }
+            if (ex) Object.assign(ex, payload);
           } else {
-            this.exams.push({
-              id: 'ex_' + Date.now(),
-              title: this.modalExamTitle.trim(),
-              date: this.modalExamDate,
-              score: this.modalExamScore,
-              maxScore: this.modalExamMaxScore || '100',
-              weakPoints: this.modalExamWeakPoints || ''
-            });
+            this.exams.push({ id: 'ex_' + Date.now(), ...payload });
           }
           this.showExamModal = false;
-          this.editingExamId = null;
           this.saveAll();
           this.refreshIcons();
         },
@@ -4533,17 +3466,15 @@
           this.modalNoteType = 'text';
           this.modalNoteTextContent = '';
           this.modalNoteChecklistItems = [];
-          this.modalNewCheckItem = '';
           this.showNoteModal = true;
         },
 
         openEditNoteModal(note) {
           this.editingNoteId = note.id;
-          this.modalNoteTitle = note.title || '';
+          this.modalNoteTitle = note.title;
           this.modalNoteType = note.type || 'text';
           this.modalNoteTextContent = note.text || '';
           this.modalNoteChecklistItems = note.items ? JSON.parse(JSON.stringify(note.items)) : [];
-          this.modalNewCheckItem = '';
           this.showNoteModal = true;
         },
 
@@ -4554,28 +3485,34 @@
         },
 
         saveNoteModal() {
-          const title = this.modalNoteTitle.trim() || 'Anotação';
+          if (!this.modalNoteTitle.trim()) return;
           if (this.editingNoteId) {
             const n = this.pinnedNotes.find(item => item.id === this.editingNoteId);
             if (n) {
-              n.title = title;
+              n.title = this.modalNoteTitle.trim();
               n.type = this.modalNoteType;
               n.text = this.modalNoteTextContent;
-              n.items = this.modalNoteChecklistItems;
+              n.items = JSON.parse(JSON.stringify(this.modalNoteChecklistItems));
             }
           } else {
-            this.pinnedNotes.unshift({
+            this.pinnedNotes.push({
               id: 'n_' + Date.now(),
-              title,
+              title: this.modalNoteTitle.trim(),
               type: this.modalNoteType,
               text: this.modalNoteTextContent,
-              items: this.modalNoteChecklistItems
+              items: JSON.parse(JSON.stringify(this.modalNoteChecklistItems))
             });
           }
           this.showNoteModal = false;
-          this.editingNoteId = null;
           this.saveAll();
-          this.refreshIcons();
+        },
+
+        dropNote(targetIndex) {
+          if (this.draggedNoteIndex === null || this.draggedNoteIndex === targetIndex) return;
+          const movedItem = this.pinnedNotes.splice(this.draggedNoteIndex, 1)[0];
+          this.pinnedNotes.splice(targetIndex, 0, movedItem);
+          this.draggedNoteIndex = null;
+          this.saveAll();
         },
 
         removePinnedNote(id) {
@@ -4583,27 +3520,32 @@
           this.saveAll();
         },
 
-        dropNote(targetIndex) {
-          if (this.draggedNoteIndex === null || this.draggedNoteIndex === targetIndex) return;
-          const [moved] = this.pinnedNotes.splice(this.draggedNoteIndex, 1);
-          this.pinnedNotes.splice(targetIndex, 0, moved);
-          this.draggedNoteIndex = null;
+        countActiveBottlenecks() { return this.gargalos.filter(g => !g.resolvido).length; },
+
+        deleteGargalo(gId) {
+          this.gargalos = this.gargalos.filter(g => g.id !== gId);
           this.saveAll();
         },
 
-        deleteGargalo(id) {
-          this.gargalos = this.gargalos.filter(g => g.id !== id);
-          this.saveAll();
+        formatDate(dateStr) {
+          if (!dateStr) return '';
+          const parts = dateStr.split('-');
+          if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0].slice(-2)}`;
+          const d = new Date(dateStr);
+          if (isNaN(d)) return dateStr;
+          return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getFullYear()).slice(-2)}`;
         },
 
         downloadExcelTemplate() {
-          const rows = [
-            { Data: '04/12/26', Materia: 'Direito Tributário', Tipo: 'Resolução de Questões', Assunto: 'Princípios Tributários', Total: 20, Acertos: 17, Anotacao: '' }
+          const wsData = [
+            ["Data", "Materia", "Tipo", "Assunto", "Total", "Acertos", "Anotacao"],
+            ["24/10/2026", "Direito Tributário", "Resolução de Questões", "Obrigações Tributárias", 10, 8, "Rever prazo de decadência e prescrição"],
+            ["25/10/2026", "Contabilidade Geral", "Estudo Teórico", "Balanço Patrimonial", 0, 0, "Dúvida no tratamento de ativos intangíveis"]
           ];
-          const ws = XLSX.utils.json_to_sheet(rows);
+          const ws = XLSX.utils.aoa_to_sheet(wsData);
           const wb = XLSX.utils.book_new();
-          XLSX.utils.book_append_sheet(wb, ws, 'Registros');
-          XLSX.writeFile(wb, 'modelo_estudos_auditor.xlsx');
+          XLSX.utils.book_append_sheet(wb, ws, "Questões e Estudos");
+          XLSX.writeFile(wb, "modelo_importacao_estudos.xlsx");
         },
 
         importExcelFile(event) {
@@ -4614,37 +3556,49 @@
             try {
               const data = new Uint8Array(e.target.result);
               const workbook = XLSX.read(data, { type: 'array' });
-              const sheet = workbook.Sheets[workbook.SheetNames[0]];
-              const rows = XLSX.utils.sheet_to_json(sheet);
-              if (!rows || rows.length === 0) return;
-              const batchId = 'imp_' + Date.now();
-              rows.forEach((row, idx) => {
-                const matRaw = row.Materia || row['Matéria'] || row.materia || '';
-                if (!matRaw) return;
-                const matchedMat = this.materias.find(m => this.isSameMateria(m.nome, matRaw));
-                const matFinal = matchedMat ? matchedMat.nome : String(matRaw).trim();
-                const dateFinal = parseExcelDate(row.Data || row.data);
-                const totalVal = Number(row.Total || row.total || row['Questões'] || 0) || 0;
-                const acertosVal = Number(row.Acertos || row.acertos || 0) || 0;
-                const tipoVal = row.Tipo || row.tipo || (totalVal > 0 ? 'Resolução de Questões' : 'Estudo Teórico');
-
+              const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+              const jsonRows = XLSX.utils.sheet_to_json(worksheet);
+              if (jsonRows.length === 0) {
+                alert("A planilha está vazia ou o formato é inválido.");
+                return;
+              }
+              const importBatchId = 'imp_' + Date.now();
+              let importedCount = 0;
+              jsonRows.forEach(row => {
+                const rowNormalized = {};
+                Object.keys(row).forEach(k => { rowNormalized[k.trim().toLowerCase()] = row[k]; });
+                const dataQ = parseExcelDate(rowNormalized['data'] || rowNormalized['date']);
+                let materiaQ = String(rowNormalized['materia'] || rowNormalized['matéria'] || rowNormalized['disciplina'] || 'Geral').trim();
+                const matUpper = materiaQ.toUpperCase();
+                if (matUpper.includes('CONT') && (matUpper.includes('PUB') || matUpper.includes('PUP'))) {
+                  materiaQ = 'CONT. PÚBLICA';
+                }
+                const tipoQ = rowNormalized['tipo'] || 'Resolução de Questões';
+                const assuntoQ = rowNormalized['assunto'] || rowNormalized['tópico'] || rowNormalized['topico'] || '';
+                const totalQ = Number(rowNormalized['total']) || 0;
+                const acertosQ = Number(rowNormalized['acertos']) || 0;
+                const anotacaoQ = rowNormalized['anotacao'] || rowNormalized['anotação'] || rowNormalized['observação'] || rowNormalized['observacao'] || '';
+                const newQId = 'q_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
                 this.questoes.unshift({
-                  id: `q_${batchId}_${idx}`,
-                  data: dateFinal,
-                  materia: matFinal,
-                  tipo: tipoVal,
-                  assunto: String(row.Assunto || row.assunto || '').trim(),
-                  total: totalVal,
-                  acertos: acertosVal,
-                  anotacao: String(row.Anotacao || row['Anotação'] || row.anotacao || '').trim(),
-                  importId: batchId
+                  id: newQId, data: dataQ, materia: materiaQ, tipo: tipoQ, assunto: assuntoQ,
+                  total: totalQ, acertos: acertosQ, anotacao: anotacaoQ, importId: importBatchId
                 });
+                if (anotacaoQ) {
+                  this.gargalos.unshift({
+                    id: 'g_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+                    questaoId: newQId, materia: materiaQ,
+                    titulo: assuntoQ ? `Revisão: ${assuntoQ}` : `Dúvida em ${materiaQ}`,
+                    descricao: anotacaoQ, resolvido: false, dataCriacao: dataQ, dataConclusao: null, importId: importBatchId
+                  });
+                }
+                importedCount++;
               });
-              this.lastImportId = batchId;
+              this.lastImportId = importBatchId;
               this.saveAll();
-              this.refreshIcons();
+              alert(`${importedCount} registros importados com sucesso!`);
             } catch (err) {
-              console.error('Erro ao importar planilha:', err);
+              console.error(err);
+              alert("Erro ao processar o arquivo Excel. Verifique se o formato está correto.");
             } finally {
               event.target.value = '';
             }
@@ -4654,13 +3608,15 @@
 
         undoLastImport() {
           if (!this.lastImportId) return;
-          this.questoes = this.questoes.filter(q => q.importId !== this.lastImportId);
-          this.gargalos = this.gargalos.filter(g => g.importId !== this.lastImportId);
+          if (!confirm("Deseja realmente desfazer a última importação?")) return;
+          const targetId = this.lastImportId;
+          this.questoes = this.questoes.filter(q => q.importId !== targetId);
+          this.gargalos = this.gargalos.filter(g => g.importId !== targetId);
           this.lastImportId = null;
           this.saveAll();
-          this.refreshIcons();
+          alert("Última importação desfeita com sucesso!");
         }
-      };
+      }
     }
   </script>
 </body>
