@@ -1374,6 +1374,10 @@
                                 <span class="w-2 h-2 rounded-full" :style="`background-color: ${subj.cor}`"></span>
                                 <span x-text="subj.nome"></span>
                                 <span class="text-[10px] text-slate-400" x-text="'(' + subj.interval + 'd)'"></span>
+                                <span x-show="isSubjectAnticipatedOnDate(subj.nome, day.dateStr)"
+      class="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold">
+  Antecipada
+</span>
                                 <span x-show="subj.studied" class="text-emerald-400 font-bold">✓</span>
                               </button>
                             </template>
@@ -2705,10 +2709,15 @@
           this.refreshIcons();
         },
 
-        getSubjectCycleInterval(matNome) {
-          const custom = Number(this.studyCycle.customIntervals?.[matNome]);
-          if (!isNaN(custom) && custom >= 1) return custom;
-          return Math.max(1, Number(this.studyCycle.defaultIntervalDays) || 7);
+        isSubjectAnticipatedOnDate(matNome, dateStr) {
+          if (!matNome || !dateStr) return false;
+          const interval = this.getSubjectCycleInterval(matNome);
+          const lastStudiedStr = this.getLastStudiedDateBefore(matNome, dateStr);
+          if (!lastStudiedStr) return false;
+          const lastObj = new Date(lastStudiedStr + 'T00:00:00');
+          const targetObj = new Date(dateStr + 'T00:00:00');
+          const daysSinceLast = Math.round((targetObj - lastObj) / 86400000);
+          return daysSinceLast < interval;
         },
 
         isCycleExpiredOnDate(dateStr) {
@@ -2749,9 +2758,11 @@
           return dueDateStr > startStr ? dueDateStr : startStr;
         },
 
-        // Distribui as matérias elegíveis dentro de um microciclo de N dias (padrão 7)
-        // respeitando o teto diário (maxSubjectsPerDay), mas SEM antecipar nenhuma matéria
-        // antes do seu intervalo de revisão.
+       // Distribui as matérias elegíveis dentro de um microciclo de N dias (padrão 7)
+        // respeitando o teto diário (maxSubjectsPerDay):
+        // 1) Prioridade total às matérias que já atingiram seu intervalo de revisão;
+        // 2) Se sobrarem vagas no microciclo, aplica antecipação controlada (até 2 dias
+        //    antes do vencimento ideal) para quem está mais próximo do intervalo.
         getSubjectsForDate(dateStr) {
           if (!this.studyCycle.enabled || !Array.isArray(this.studyCycle.selectedMaterias) || this.studyCycle.selectedMaterias.length === 0) {
             return [];
@@ -2763,15 +2774,14 @@
 
           const microDays = Math.max(1, Number(this.studyCycle.microcycleDays) || 7);
           const maxPerDay = Math.max(1, Number(this.studyCycle.maxSubjectsPerDay) || 3);
+          const maxAdvanceDays = 2;
 
-          // Determina o início do microciclo que contém dateStr
           const startObj = new Date(startStr + 'T00:00:00');
           const targetObj = new Date(dateStr + 'T00:00:00');
           const diffFromStart = Math.floor((targetObj - startObj) / 86400000);
           const cycleIndex = Math.floor(diffFromStart / microDays);
           const cycleStartStr = this.addDaysToISO(startStr, cycleIndex * microDays);
 
-          // Monta os dias dentro do microciclo atual (respeitando endDate se houver)
           const cycleDays = [];
           for (let offset = 0; offset < microDays; offset++) {
             const dStr = this.addDaysToISO(cycleStartStr, offset);
@@ -2780,18 +2790,16 @@
           }
 
           const cycleEndStr = cycleDays[cycleDays.length - 1] || cycleStartStr;
+          const scheduleByDay = {};
+          cycleDays.forEach(d => { scheduleByDay[d] = []; });
 
-          // Candidatas que atingem seu intervalo de revisão até o fim do microciclo
-          const candidates = [];
+          const dueCandidates = [];
+          const advanceCandidates = [];
+
           this.studyCycle.selectedMaterias.forEach((mName, idx) => {
             const interval = this.getSubjectCycleInterval(mName);
             const lastStudiedStr = this.getLastStudiedDateBefore(mName, cycleEndStr);
             const earliestStr = this.getEarliestReviewDateForMateria(mName, cycleEndStr);
-
-            if (earliestStr > cycleEndStr) {
-              // Ainda não completou o intervalo de revisão dentro deste microciclo
-              return;
-            }
 
             let overdueDays = 0;
             if (lastStudiedStr) {
@@ -2799,34 +2807,60 @@
               const daysSinceLast = Math.round((targetObj - lastObj) / 86400000);
               overdueDays = daysSinceLast - interval;
             } else {
-              // Nunca estudada antes: prioriza quem está há mais tempo sem estudo
               overdueDays = 999 - idx;
             }
 
-            candidates.push({
-              materia: mName,
-              earliestStr,
-              overdueDays,
-              orderIndex: idx
-            });
+            if (earliestStr <= cycleEndStr) {
+              dueCandidates.push({
+                materia: mName,
+                earliestStr,
+                overdueDays,
+                orderIndex: idx,
+                isAdvanced: false
+              });
+            } else if (lastStudiedStr) {
+              const earliestObj = new Date(earliestStr + 'T00:00:00');
+              const cycleEndObj = new Date(cycleEndStr + 'T00:00:00');
+              const daysUntilDueAtEnd = Math.round((earliestObj - cycleEndObj) / 86400000);
+
+              if (daysUntilDueAtEnd > 0 && daysUntilDueAtEnd <= maxAdvanceDays) {
+                advanceCandidates.push({
+                  materia: mName,
+                  earliestStr,
+                  daysUntilDueAtEnd,
+                  overdueDays,
+                  orderIndex: idx,
+                  isAdvanced: true
+                });
+              }
+            }
           });
 
-          // Ordena por maior urgência/atraso no intervalo e depois pela ordem cadastrada
-          candidates.sort((a, b) => {
+          dueCandidates.sort((a, b) => {
             if (b.overdueDays !== a.overdueDays) return b.overdueDays - a.overdueDays;
             return a.orderIndex - b.orderIndex;
           });
 
-          // Aloca cada matéria no dia mais cedo possível dentro do microciclo,
-          // nunca antes de earliestStr e nunca ultrapassando maxPerDay
-          const scheduleByDay = {};
-          cycleDays.forEach(d => { scheduleByDay[d] = []; });
-
-          candidates.forEach(cand => {
+          dueCandidates.forEach(cand => {
             const startSlotIdx = cycleDays.findIndex(d => d >= cand.earliestStr);
             if (startSlotIdx === -1) return;
 
             for (let i = startSlotIdx; i < cycleDays.length; i++) {
+              const dayKey = cycleDays[i];
+              if (scheduleByDay[dayKey].length < maxPerDay) {
+                scheduleByDay[dayKey].push(cand.materia);
+                break;
+              }
+            }
+          });
+
+          advanceCandidates.sort((a, b) => {
+            if (a.daysUntilDueAtEnd !== b.daysUntilDueAtEnd) return a.daysUntilDueAtEnd - b.daysUntilDueAtEnd;
+            return a.orderIndex - b.orderIndex;
+          });
+
+          advanceCandidates.forEach(cand => {
+            for (let i = 0; i < cycleDays.length; i++) {
               const dayKey = cycleDays[i];
               if (scheduleByDay[dayKey].length < maxPerDay) {
                 scheduleByDay[dayKey].push(cand.materia);
