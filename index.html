@@ -2769,12 +2769,13 @@
           if (!isNaN(custom) && custom >= 1) return custom;
           return Math.max(1, Number(this.studyCycle.defaultIntervalDays) || 7);
         },
-        getSubjectsForDate(dateStr) {
+    getSubjectsForDate(dateStr) {
           if (!this.studyCycle.enabled || !Array.isArray(this.studyCycle.selectedMaterias) || this.studyCycle.selectedMaterias.length === 0) {
             return [];
           }
           if (!dateStr || this.isCycleExpiredOnDate(dateStr)) return [];
 
+          const selected = this.studyCycle.selectedMaterias;
           const startStr = this.studyCycle.startDate || this.getTodayISO();
           if (dateStr < startStr) return [];
 
@@ -2802,7 +2803,7 @@
           const dueCandidates = [];
           const advanceCandidates = [];
 
-          this.studyCycle.selectedMaterias.forEach((mName, idx) => {
+          selected.forEach((mName, idx) => {
             const interval = this.getSubjectCycleInterval(mName);
             const lastStudiedStr = this.getLastStudiedDateBefore(mName, cycleEndStr);
             const earliestStr = this.getEarliestReviewDateForMateria(mName, cycleEndStr);
@@ -2874,6 +2875,27 @@
               }
             }
           });
+
+          // 3. Preenchimento de dias ainda vazios no microciclo:
+          // se ainda houver dias sem nenhuma matéria após as regras 1 e 2,
+          // distribui matérias do ciclo em rotação respeitando maxPerDay.
+          if (selected.length > 0) {
+            let rotateIdx = 0;
+            for (let i = 0; i < cycleDays.length; i++) {
+              const dayKey = cycleDays[i];
+              if (scheduleByDay[dayKey].length === 0) {
+                let attempts = 0;
+                while (scheduleByDay[dayKey].length < maxPerDay && attempts < selected.length) {
+                  const candidateName = selected[rotateIdx % selected.length];
+                  rotateIdx++;
+                  attempts++;
+                  if (!scheduleByDay[dayKey].includes(candidateName)) {
+                    scheduleByDay[dayKey].push(candidateName);
+                  }
+                }
+              }
+            }
+          }
 
           return scheduleByDay[dateStr] || [];
         },
