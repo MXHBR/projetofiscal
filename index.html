@@ -439,7 +439,61 @@
 </head>
 <body class="font-sans min-h-screen antialiased selection:bg-indigo-500 selection:text-white" x-data="appData()" x-init="initApp()">
 
-  <div class="flex h-screen overflow-hidden relative">
+  <!-- TELA DE CARREGAMENTO DA SESSÃO -->
+  <div x-show="authChecking" x-cloak class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm">
+    <div class="text-center space-y-2">
+      <i data-lucide="loader-2" class="w-8 h-8 text-indigo-500 animate-spin mx-auto"></i>
+      <p class="text-xs font-semibold text-slate-300">Verificando acesso...</p>
+    </div>
+  </div>
+
+  <!-- TELA DE LOGIN -->
+  <div x-show="!authChecking && !userSession" x-cloak class="min-h-screen flex items-center justify-center p-4">
+    <div class="bg-slate-900/95 border border-slate-800 rounded-2xl p-6 sm:p-8 w-full max-w-sm shadow-2xl space-y-5">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center space-x-3">
+          <div class="w-10 h-10 rounded-full border-2 border-indigo-400 bg-indigo-600/20 flex items-center justify-center text-indigo-400">
+            <i data-lucide="lock" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h1 class="font-bold text-slate-100 text-base">Auditor Fiscal</h1>
+            <p class="text-xs text-slate-400">Acesso Restrito</p>
+          </div>
+        </div>
+
+        <button @click="toggleTheme()" type="button"
+                class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 p-2 rounded-lg text-xs"
+                :title="themeMode === 'dark' ? 'Modo Claro' : 'Modo Escuro'">
+          <i :data-lucide="themeMode === 'dark' ? 'sun' : 'moon'" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form @submit.prevent="handleLogin()" class="space-y-4">
+        <div>
+          <label class="text-xs font-semibold text-slate-300 block mb-1">E-mail</label>
+          <input type="email" x-model="loginEmail" required autocomplete="email"
+                 placeholder="seu@email.com"
+                 class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+        </div>
+
+        <div>
+          <label class="text-xs font-semibold text-slate-300 block mb-1">Senha</label>
+          <input type="password" x-model="loginPassword" required autocomplete="current-password"
+                 placeholder="••••••••"
+                 class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+        </div>
+
+        <div x-show="loginError" x-cloak class="bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs rounded-lg p-2.5" x-text="loginError"></div>
+
+        <button type="submit" :disabled="loginLoading"
+                class="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white py-2.5 rounded-lg text-xs font-bold flex items-center justify-center space-x-2 transition shadow-lg">
+          <span x-text="loginLoading ? 'Entrando...' : 'Entrar no Sistema'"></span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div x-show="!authChecking && userSession" x-cloak class="flex h-screen overflow-hidden relative">
     
     <!-- Sidebar Backdrop Mobile -->
     <div x-show="mobileMenuOpen" x-cloak @click="mobileMenuOpen = false" class="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm md:hidden"></div>
@@ -486,7 +540,10 @@
       </div>
 
       <div class="p-4 border-t border-slate-800/80 text-xs text-slate-500 flex items-center justify-between">
-        <span>RFB / SEFAZ</span>
+        <button @click="handleLogout()" class="text-rose-400 hover:underline font-semibold flex items-center space-x-1.5 cursor-pointer" title="Encerrar sessão">
+          <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+          <span>Sair</span>
+        </button>
         <span class="bg-slate-800 px-2 py-0.5 rounded text-slate-400 font-mono text-[10px]">v6.8</span>
       </div>
     </aside>
@@ -1971,6 +2028,12 @@
     function appData() {
       return {
         themeMode: localStorage.getItem(THEME_KEY) || 'light',
+        userSession: null,
+        authChecking: true,
+        loginEmail: '',
+        loginPassword: '',
+        loginLoading: false,
+        loginError: '',
         mobileMenuOpen: false,
         activeTab: (['dashboard', 'materias', 'questoes', 'gargalos'].includes(localStorage.getItem(TAB_KEY))) ? localStorage.getItem(TAB_KEY) : 'dashboard',
         syncing: false,
@@ -2100,9 +2163,40 @@
           this.refreshIcons();
         },
 
-        async initApp() {
-          this.applyThemeClass();
+        async handleLogin() {
+          if (!supabaseClient) {
+            this.loginError = 'Cliente Supabase não inicializado.';
+            return;
+          }
+          this.loginLoading = true;
+          this.loginError = '';
+          try {
+            const { data, error } = await supabaseClient.auth.signInWithPassword({
+              email: this.loginEmail.trim(),
+              password: this.loginPassword
+            });
+            if (error) throw error;
+            this.userSession = data.session;
+            this.loginPassword = '';
+            await this.startAuthenticatedApp();
+          } catch (err) {
+            this.loginError = 'E-mail ou senha inválidos.';
+          } finally {
+            this.loginLoading = false;
+            this.refreshIcons();
+          }
+        },
 
+        async handleLogout() {
+          if (supabaseClient) {
+            await supabaseClient.auth.signOut();
+          }
+          this.userSession = null;
+          this.isLoaded = false;
+          this.refreshIcons();
+        },
+
+        async startAuthenticatedApp() {
           const local = localStorage.getItem(LOCAL_KEY);
           if (local) {
             try {
@@ -2122,22 +2216,50 @@
           }
 
           this.isLoaded = true;
+          this.refreshIcons();
+        },
 
-          setInterval(() => { this.backgroundSync(); }, 5000);
+        async initApp() {
+          this.applyThemeClass();
+
+          if (supabaseClient) {
+            try {
+              const { data } = await supabaseClient.auth.getSession();
+              this.userSession = data?.session || null;
+
+              supabaseClient.auth.onAuthStateChange((_event, session) => {
+                this.userSession = session;
+                if (!session) this.isLoaded = false;
+                this.refreshIcons();
+              });
+            } catch (e) {
+              console.warn('Erro ao verificar sessão:', e);
+            }
+          }
+
+          this.authChecking = false;
+
+          if (this.userSession) {
+            await this.startAuthenticatedApp();
+          }
+
+          setInterval(() => {
+            if (this.userSession && this.isLoaded) this.backgroundSync();
+          }, 5000);
 
           this.$watch('materias', () => { 
-            if (this.isLoaded) {
+            if (this.isLoaded && this.userSession) {
               this.ensureValidSelection();
               this.saveAll();
               this.refreshIcons();
             }
           }, { deep: true });
           
-          this.$watch('questoes', () => { if (this.isLoaded) this.saveAll(); }, { deep: true });
-          this.$watch('estudos', () => { if (this.isLoaded) this.saveAll(); }, { deep: true });
-          this.$watch('gargalos', () => { if (this.isLoaded) this.saveAll(); }, { deep: true });
-          this.$watch('pinnedNotes', () => { if (this.isLoaded) this.saveAll(); }, { deep: true });
-          this.$watch('exams', () => { if (this.isLoaded) this.saveAll(); }, { deep: true });
+          this.$watch('questoes', () => { if (this.isLoaded && this.userSession) this.saveAll(); }, { deep: true });
+          this.$watch('estudos', () => { if (this.isLoaded && this.userSession) this.saveAll(); }, { deep: true });
+          this.$watch('gargalos', () => { if (this.isLoaded && this.userSession) this.saveAll(); }, { deep: true });
+          this.$watch('pinnedNotes', () => { if (this.isLoaded && this.userSession) this.saveAll(); }, { deep: true });
+          this.$watch('exams', () => { if (this.isLoaded && this.userSession) this.saveAll(); }, { deep: true });
 
           this.refreshIcons();
         },
