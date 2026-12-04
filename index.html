@@ -1277,14 +1277,14 @@
             </div>
           </div>
 
-          <!-- POPUP FLUTUANTE: MATÉRIAS QUE DEVO ESTUDAR NO DIA -->
+        <!-- POPUP FLUTUANTE: MATÉRIAS QUE DEVO ESTUDAR NO DIA E ATÉ O FIM DO MICROCICLO -->
           <div x-show="showDailySubjectsPopup" x-cloak
-               class="daily-cycle-floating-card bg-slate-900 border border-amber-500/50 rounded-2xl p-4 sm:p-5 space-y-3 relative">
+               class="daily-cycle-floating-card bg-slate-900 border border-amber-500/50 rounded-2xl p-4 sm:p-5 space-y-4 relative">
             <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
               <div class="flex items-center space-x-2">
                 <i data-lucide="calendar-check" class="w-4 h-4 text-amber-400"></i>
                 <h3 class="text-xs sm:text-sm font-bold text-slate-100 uppercase tracking-wider">
-                  Matérias Previstas para Hoje (<span x-text="formatDate(getTodayISO())"></span>)
+                  Matérias do Dia e Microciclo (<span x-text="formatDate(getTodayISO())"></span>)
                 </h3>
               </div>
               <div class="flex items-center space-x-2">
@@ -1307,28 +1307,81 @@
             </template>
 
             <template x-if="studyCycle.enabled && studyCycle.selectedMaterias.length > 0">
-              <div class="space-y-2">
+              <div class="space-y-4 max-h-[65vh] overflow-y-auto pr-1">
                 <div x-show="isCycleExpired()" class="bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs rounded-lg p-2.5">
                   O prazo final definido para este ciclo (<strong x-text="formatDate(studyCycle.endDate)"></strong>) já foi encerrado.
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5" x-show="!isCycleExpired()">
-                  <template x-for="mName in getTodayCycleSubjects()" :key="'today_' + mName">
-                    <div class="bg-slate-850/90 border rounded-xl p-3 flex items-center justify-between gap-2"
-                         :class="isSubjectStudiedOnDate(mName, getTodayISO()) ? 'border-emerald-500/50' : 'border-amber-500/50'">
-                      <div class="min-w-0">
-                        <div class="text-xs font-bold text-slate-100 truncate" x-text="mName"></div>
-                        <div class="text-[10px] text-slate-400 font-mono" x-text="'A cada ' + getSubjectCycleInterval(mName) + ' dia(s)'"></div>
-                      </div>
-                      <span class="text-[10px] font-bold px-2 py-0.5 rounded shrink-0"
-                            :class="isSubjectStudiedOnDate(mName, getTodayISO()) ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'"
-                            x-text="isSubjectStudiedOnDate(mName, getTodayISO()) ? 'Registrada' : 'Pendente'"></span>
+                <div x-show="!isCycleExpired()" class="space-y-4">
+                  <!-- Bloco 1: Hoje -->
+                  <div class="space-y-2">
+                    <div class="flex items-center justify-between text-[11px]">
+                      <span class="font-bold text-amber-300 uppercase tracking-wider">Hoje</span>
+                      <span class="text-slate-400 font-mono">
+                        Microciclo: <span x-text="studyCycle.microcycleDays || 7"></span>d · Máx <span x-text="studyCycle.maxSubjectsPerDay || 3"></span>/dia
+                      </span>
                     </div>
-                  </template>
-                </div>
 
-                <div x-show="!isCycleExpired() && getTodayCycleSubjects().length === 0" class="py-3 text-center text-xs text-slate-400">
-                  Nenhuma matéria do ciclo programada para hoje com base nos intervalos configurados.
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5" x-show="getTodayCycleSubjects().length > 0">
+                      <template x-for="mName in getTodayCycleSubjects()" :key="'today_' + mName">
+                        <div class="bg-slate-850/90 border rounded-xl p-3 flex items-center justify-between gap-2"
+                             :class="isSubjectStudiedOnDate(mName, getTodayISO()) ? 'border-emerald-500/50' : 'border-amber-500/50'">
+                          <div class="min-w-0">
+                            <div class="text-xs font-bold text-slate-100 truncate" x-text="mName"></div>
+                            <div class="text-[10px] text-slate-400 font-mono" x-text="'A cada ' + getSubjectCycleInterval(mName) + ' dia(s)'"></div>
+                          </div>
+                          <span class="text-[10px] font-bold px-2 py-0.5 rounded shrink-0"
+                                :class="isSubjectStudiedOnDate(mName, getTodayISO()) ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'"
+                                x-text="isSubjectStudiedOnDate(mName, getTodayISO()) ? 'Registrada' : 'Pendente'"></span>
+                        </div>
+                      </template>
+                    </div>
+
+                    <div x-show="getTodayCycleSubjects().length === 0" class="py-2 text-center text-xs text-slate-400 bg-slate-950/50 rounded-xl border border-slate-800/80">
+                      Nenhuma matéria do ciclo programada para hoje com base nos intervalos configurados.
+                    </div>
+                  </div>
+
+                  <!-- Bloco 2: Todos os dias até o fim do microciclo -->
+                  <div class="space-y-2 border-t border-slate-800 pt-3">
+                    <div class="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
+                      Dias até o Fim do Microciclo
+                    </div>
+
+                    <div class="space-y-2">
+                      <template x-for="day in getRemainingMicrocycleDays()" :key="'mc_' + day.dateStr">
+                        <div class="bg-slate-850/70 border border-slate-800 rounded-xl p-2.5 space-y-1.5"
+                             :class="day.isToday ? 'ring-1 ring-amber-500/50' : ''">
+                          <div class="flex items-center justify-between text-xs">
+                            <div class="flex items-center space-x-2">
+                              <span class="font-mono font-bold text-slate-100" x-text="day.formattedDate"></span>
+                              <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 font-semibold" x-text="day.dayOfWeek"></span>
+                              <span x-show="day.isToday" class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">HOJE</span>
+                            </div>
+                            <span class="text-[11px] text-slate-400" x-text="day.subjects.length + ' matéria(s)'"></span>
+                          </div>
+
+                          <div x-show="day.subjects.length === 0" class="text-[11px] text-slate-500 italic">
+                            Sem matérias previstas neste dia.
+                          </div>
+
+                          <div class="flex flex-wrap gap-1.5" x-show="day.subjects.length > 0">
+                            <template x-for="subj in day.subjects" :key="day.dateStr + '_' + subj.nome">
+                              <button type="button"
+                                      @click="selectedDateFilter = day.dateStr; openAddQuestaoModalForDate(day.dateStr); modalQuestaoMateria = subj.nome; showDailySubjectsPopup = false;"
+                                      class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition cursor-pointer"
+                                      :class="subj.studied ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'">
+                                <span class="w-2 h-2 rounded-full" :style="`background-color: ${subj.cor}`"></span>
+                                <span x-text="subj.nome"></span>
+                                <span class="text-[10px] text-slate-400" x-text="'(' + subj.interval + 'd)'"></span>
+                                <span x-show="subj.studied" class="text-emerald-400 font-bold">✓</span>
+                              </button>
+                            </template>
+                          </div>
+                        </div>
+                      </template>
+                    </div>
+                  </div>
                 </div>
               </div>
             </template>
@@ -2787,6 +2840,50 @@
 
         getTodayCycleSubjects() {
           return this.getSubjectsForDate(this.getTodayISO());
+        },
+        // Retorna todos os dias do microciclo atual (respeitando endDate, se houver)
+        getMicrocycleDaysList() {
+          if (!this.studyCycle.enabled || !Array.isArray(this.studyCycle.selectedMaterias) || this.studyCycle.selectedMaterias.length === 0) {
+            return [];
+          }
+
+          const todayStr = this.getTodayISO();
+          const startStr = this.studyCycle.startDate || todayStr;
+          const microDays = Math.max(1, Number(this.studyCycle.microcycleDays) || 7);
+
+          const startObj = new Date(startStr + 'T00:00:00');
+          const todayObj = new Date(todayStr + 'T00:00:00');
+          const diffFromStart = Math.max(0, Math.floor((todayObj - startObj) / 86400000));
+          const cycleIndex = Math.floor(diffFromStart / microDays);
+          const cycleStartStr = this.addDaysToISO(startStr, cycleIndex * microDays);
+
+          const list = [];
+          for (let offset = 0; offset < microDays; offset++) {
+            const dStr = this.addDaysToISO(cycleStartStr, offset);
+            if (this.studyCycle.endDate && dStr > this.studyCycle.endDate) break;
+
+            const scheduled = this.getSubjectsForDate(dStr);
+            list.push({
+              dateStr: dStr,
+              formattedDate: this.formatDate(dStr),
+              dayOfWeek: this.getDayOfWeekShort(dStr),
+              isToday: dStr === todayStr,
+              isPast: dStr < todayStr,
+              subjects: scheduled.map(mName => ({
+                nome: mName,
+                cor: this.getMateriaColor(mName),
+                interval: this.getSubjectCycleInterval(mName),
+                studied: this.isSubjectStudiedOnDate(mName, dStr)
+              }))
+            });
+          }
+          return list;
+        },
+
+        // Retorna os dias do microciclo a partir de hoje até o fim do microciclo
+        getRemainingMicrocycleDays() {
+          const todayStr = this.getTodayISO();
+          return this.getMicrocycleDaysList().filter(d => d.dateStr >= todayStr);
         },
 
         isSubjectStudiedOnDate(matNome, dateStr) {
