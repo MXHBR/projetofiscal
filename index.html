@@ -52,9 +52,27 @@
     html:not(.dark) ::-webkit-scrollbar-thumb { background: #1d4ed8; border-radius: 4px; }
     html:not(.dark) ::-webkit-scrollbar-thumb:hover { background: #1e3a8a; }
 
-    html:not(.dark) body {
-      background: #eef2f6 !important;
-      color: #0f172a !important;
+    /* Hover azulado de alto contraste no Modo Claro (Menu, Botões e Listas) */
+    html:not(.dark) aside nav button:not(.bg-indigo-600\/20):hover,
+    html:not(.dark) .bg-slate-800:hover,
+    html:not(.dark) .bg-slate-800\/80:hover,
+    html:not(.dark) .hover\:bg-slate-800:hover,
+    html:not(.dark) .hover\:bg-slate-800\/60:hover,
+    html:not(.dark) .hover\:bg-slate-800\/80:hover,
+    html:not(.dark) .hover\:bg-slate-800\/40:hover,
+    html:not(.dark) .hover\:bg-slate-800\/30:hover,
+    html:not(.dark) .hover\:bg-slate-850\/50:hover,
+    html:not(.dark) .hover\:bg-slate-700:hover {
+      background: #dbeafe !important;
+      border-color: #60a5fa !important;
+      color: #1e3a8a !important;
+    }
+
+    html:not(.dark) aside nav button:not(.bg-indigo-600\/20):hover *,
+    html:not(.dark) .bg-slate-800:hover *,
+    html:not(.dark) .bg-slate-800\/80:hover *,
+    html:not(.dark) .hover\:bg-slate-700:hover * {
+      color: #1e3a8a !important;
     }
 
     html:not(.dark) aside,
@@ -317,6 +335,14 @@
     html.dark main > div:first-child > .grid.lg\:grid-cols-4 > div {
       border: 1.5px solid #38bdf8 !important;
       box-shadow: 0 0 22px rgba(56, 189, 248, 0.45), inset 0 0 12px rgba(56, 189, 248, 0.14) !important;
+    }
+    html.dark aside nav button:hover,
+    html.dark .bg-slate-800:hover,
+    html.dark .bg-slate-800\/80:hover,
+    html.dark .hover\:bg-slate-700:hover {
+      background: #1d4ed8 !important;
+      border-color: #38bdf8 !important;
+      color: #ffffff !important;
     }
 
     /* ==================== COMUNS ==================== */
