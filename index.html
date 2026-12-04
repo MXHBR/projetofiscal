@@ -1676,12 +1676,24 @@
         </label>
 
         <div>
+          <label class="text-[11px] text-slate-400 block mb-1">Prazo do Microciclo (dias)</label>
+          <input type="number" min="1" x-model.number="draftCycle.microcycleDays"
+                 class="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+        </div>
+
+        <div>
+          <label class="text-[11px] text-slate-400 block mb-1">Máx. de Matérias por Dia</label>
+          <input type="number" min="1" x-model.number="draftCycle.maxSubjectsPerDay"
+                 class="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+        </div>
+
+        <div>
           <label class="text-[11px] text-slate-400 block mb-1">Intervalo Padrão (a cada X dias)</label>
           <input type="number" min="1" x-model.number="draftCycle.defaultIntervalDays"
                  class="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
         </div>
 
-        <div>
+        <div class="sm:col-span-2">
           <label class="text-[11px] text-slate-400 block mb-1">Prazo Final do Ciclo (Opcional)</label>
           <input type="date" x-model="draftCycle.endDate"
                  class="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
