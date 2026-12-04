@@ -2763,6 +2763,12 @@
         // 1) Prioridade total às matérias que já atingiram seu intervalo de revisão;
         // 2) Se sobrarem vagas no microciclo, aplica antecipação controlada (até 2 dias
         //    antes do vencimento ideal) para quem está mais próximo do intervalo.
+        getSubjectCycleInterval(matNome) {
+          if (!this.studyCycle) return 7;
+          const custom = Number(this.studyCycle.customIntervals?.[matNome]);
+          if (!isNaN(custom) && custom >= 1) return custom;
+          return Math.max(1, Number(this.studyCycle.defaultIntervalDays) || 7);
+        },
         getSubjectsForDate(dateStr) {
           if (!this.studyCycle.enabled || !Array.isArray(this.studyCycle.selectedMaterias) || this.studyCycle.selectedMaterias.length === 0) {
             return [];
