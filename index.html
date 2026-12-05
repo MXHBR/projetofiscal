@@ -1291,7 +1291,7 @@
                 <button @click="openStudyCycleModal()" class="text-[11px] font-semibold text-indigo-400 hover:underline cursor-pointer">
                   Configurar Ciclo
                 </button>
-                <button @click="showDailySubjectsPopup = false" class="text-slate-400 hover:text-rose-400 p-1 cursor-pointer">
+                <button @click="showDailySubjectsPopup = false; showRemainingMicrocycleDays = false" class="text-slate-400 hover:text-rose-400 p-1 cursor-pointer">
                   <i data-lucide="x" class="w-4 h-4"></i>
                 </button>
               </div>
@@ -1352,13 +1352,23 @@
                     </div>
                   </div>
 
-                  <!-- Bloco 2: Todos os dias até o fim do microciclo -->
+                  <!-- Bloco 2: Todos os dias até o fim do microciclo (recolhido por padrão) -->
                   <div class="space-y-2 border-t border-slate-800 pt-3">
-                    <div class="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
-                      Dias até o Fim do Microciclo
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
+                        Dias até o Fim do Microciclo
+                      </span>
+
+                      <button type="button"
+                              @click="showRemainingMicrocycleDays = !showRemainingMicrocycleDays; refreshIcons()"
+                              class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition cursor-pointer"
+                              :class="showRemainingMicrocycleDays ? 'bg-indigo-600/20 text-indigo-300 border-indigo-500/40' : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'">
+                        <i :data-lucide="showRemainingMicrocycleDays ? 'eye-off' : 'calendar-days'" class="w-3.5 h-3.5"></i>
+                        <span x-text="showRemainingMicrocycleDays ? 'Ocultar próximos dias' : ('Ver próximos dias (' + getRemainingMicrocycleDays().length + ')')"></span>
+                      </button>
                     </div>
 
-                    <div class="space-y-2">
+                    <div x-show="showRemainingMicrocycleDays" x-cloak class="space-y-2 pt-1">
                       <template x-for="day in getRemainingMicrocycleDays()" :key="'mc_' + day.dateStr">
                         <div class="bg-slate-850/70 border border-slate-800 rounded-xl p-2.5 space-y-1.5"
                              :class="day.isToday ? 'ring-1 ring-amber-500/50' : ''">
@@ -1378,16 +1388,16 @@
                           <div class="flex flex-wrap gap-1.5" x-show="day.subjects.length > 0">
                             <template x-for="subj in day.subjects" :key="day.dateStr + '_' + subj.nome">
                               <button type="button"
-                                      @click="selectedDateFilter = day.dateStr; openAddQuestaoModalForDate(day.dateStr); modalQuestaoMateria = subj.nome; showDailySubjectsPopup = false;"
+                                      @click="selectedDateFilter = day.dateStr; openAddQuestaoModalForDate(day.dateStr); modalQuestaoMateria = subj.nome; showDailySubjectsPopup = false; showRemainingMicrocycleDays = false;"
                                       class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition cursor-pointer"
                                       :class="subj.studied ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'">
                                 <span class="w-2 h-2 rounded-full" :style="`background-color: ${subj.cor}`"></span>
                                 <span x-text="subj.nome"></span>
                                 <span class="text-[10px] text-slate-400" x-text="'(' + subj.interval + 'd)'"></span>
                                 <span x-show="isSubjectAnticipatedOnDate(subj.nome, day.dateStr)"
-      class="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold">
-  Antecipada
-</span>
+                                      class="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold">
+                                  Antecipada
+                                </span>
                                 <span x-show="subj.studied" class="text-emerald-400 font-bold">✓</span>
                               </button>
                             </template>
