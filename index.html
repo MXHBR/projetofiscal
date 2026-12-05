@@ -1316,29 +1316,39 @@
                   <!-- Bloco 1: Hoje -->
                   <div class="space-y-2">
                     <div class="flex items-center justify-between text-[11px]">
-                      <span class="font-bold text-amber-300 uppercase tracking-wider">Hoje</span>
+                      <div class="flex items-center space-x-2">
+                        <span class="font-bold text-amber-300 uppercase tracking-wider">Objetivo de Hoje</span>
+                        <span x-show="getSubjectsForDate(getTodayISO()).length > 0"
+                              class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono"
+                              x-text="(getSubjectsForDate(getTodayISO()).length - getTodayCycleSubjects().length) + '/' + getSubjectsForDate(getTodayISO()).length + ' concluída(s)'"></span>
+                      </div>
                       <span class="text-slate-400 font-mono">
                         Microciclo: <span x-text="studyCycle.microcycleDays || 7"></span>d · Máx <span x-text="studyCycle.maxSubjectsPerDay || 3"></span>/dia
                       </span>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5" x-show="getTodayCycleSubjects().length > 0">
-                      <template x-for="mName in getTodayCycleSubjects()" :key="'today_' + mName">
-                        <div class="bg-slate-850/90 border rounded-xl p-3 flex items-center justify-between gap-2"
-                             :class="isSubjectStudiedOnDate(mName, getTodayISO()) ? 'border-emerald-500/50' : 'border-amber-500/50'">
+                      <template x-for="mName in getTodayCycleSubjects()" :key="'today_pending_' + mName">
+                        <div class="bg-slate-850/90 border border-amber-500/50 rounded-xl p-3 flex items-center justify-between gap-2">
                           <div class="min-w-0">
                             <div class="text-xs font-bold text-slate-100 truncate" x-text="mName"></div>
                             <div class="text-[10px] text-slate-400 font-mono" x-text="'A cada ' + getSubjectCycleInterval(mName) + ' dia(s)'"></div>
                           </div>
-                          <span class="text-[10px] font-bold px-2 py-0.5 rounded shrink-0"
-                                :class="isSubjectStudiedOnDate(mName, getTodayISO()) ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'"
-                                x-text="isSubjectStudiedOnDate(mName, getTodayISO()) ? 'Registrada' : 'Pendente'"></span>
+                          <span class="text-[10px] font-bold px-2 py-0.5 rounded shrink-0 bg-amber-500/20 text-amber-300">
+                            Pendente
+                          </span>
                         </div>
                       </template>
                     </div>
 
-                    <div x-show="getTodayCycleSubjects().length === 0" class="py-2 text-center text-xs text-slate-400 bg-slate-950/50 rounded-xl border border-slate-800/80">
-                      Nenhuma matéria do ciclo programada para hoje com base nos intervalos configurados.
+                    <div x-show="!isCycleExpired() && getSubjectsForDate(getTodayISO()).length > 0 && getTodayCycleSubjects().length === 0"
+                         class="py-2.5 text-center text-xs text-emerald-300 bg-emerald-500/10 rounded-xl border border-emerald-500/30 font-semibold">
+                      Todas as matérias previstas para hoje foram concluídas!
+                    </div>
+
+                    <div x-show="!isCycleExpired() && getSubjectsForDate(getTodayISO()).length === 0"
+                         class="py-2 text-center text-xs text-slate-400 bg-slate-950/50 rounded-xl border border-slate-800/80">
+                      Nenhuma matéria do ciclo programada para hoje.
                     </div>
                   </div>
 
@@ -2421,7 +2431,8 @@
           maxSubjectsPerDay: 3,
           defaultIntervalDays: 7,
           selectedMaterias: [],
-          customIntervals: {}
+          customIntervals: {},
+          dailyPlanByDate: {}
         },
         draftCycle: {
           enabled: false,
@@ -2431,7 +2442,8 @@
           maxSubjectsPerDay: 3,
           defaultIntervalDays: 7,
           selectedMaterias: [],
-          customIntervals: {}
+          customIntervals: {},
+          dailyPlanByDate: {}
         },
 
         // Alerta persistente ao estudar outra matéria em detrimento das previstas no dia
@@ -2673,7 +2685,8 @@
             maxSubjectsPerDay: 3,
             defaultIntervalDays: 7,
             selectedMaterias: [],
-            customIntervals: {}
+            customIntervals: {},
+            dailyPlanByDate: {}
           };
           this.studyCycle = JSON.parse(JSON.stringify(this.draftCycle));
           this.cycleOffScheduleAlert = { active: false, studiedMateria: '', targetDate: '' };
@@ -2700,7 +2713,8 @@
             maxSubjectsPerDay: maxPerDay,
             defaultIntervalDays: defaultDays,
             selectedMaterias: [...this.draftCycle.selectedMaterias],
-            customIntervals: cleanedCustom
+            customIntervals: cleanedCustom,
+            dailyPlanByDate: {}
           };
 
           this.showStudyCycleModal = false;
