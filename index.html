@@ -2577,9 +2577,7 @@
           const d = new Date(dateStr + 'T00:00:00');
           d.setDate(d.getDate() + days);
           return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        },
-
-        // ==================== FILTRO DE BUSCA RÁPIDA ====================
+        },// ==================== FILTRO DE BUSCA RÁPIDA ====================
         onQuickSearchInput() {
           this.materiaSearchQuery = this.quickSearchQuery;
           this.refreshIcons();
@@ -2651,7 +2649,8 @@
             maxSubjectsPerDay: Math.max(1, Number(this.studyCycle.maxSubjectsPerDay) || 3),
             defaultIntervalDays: Math.max(1, Number(this.studyCycle.defaultIntervalDays) || 7),
             selectedMaterias: [...(this.studyCycle.selectedMaterias || [])],
-            customIntervals: { ...(this.studyCycle.customIntervals || {}) }
+            customIntervals: { ...(this.studyCycle.customIntervals || {}) },
+            dailyPlanByDate: { ...(this.studyCycle.dailyPlanByDate || {}) }
           };
           this.showStudyCycleModal = true;
           this.refreshIcons();
@@ -2784,18 +2783,15 @@
           return dueDateStr > startStr ? dueDateStr : startStr;
         },
 
-       // Distribui as matérias elegíveis dentro de um microciclo de N dias (padrão 7)
-        // respeitando o teto diário (maxSubjectsPerDay):
-        // 1) Prioridade total às matérias que já atingiram seu intervalo de revisão;
-        // 2) Se sobrarem vagas no microciclo, aplica antecipação controlada (até 2 dias
-        //    antes do vencimento ideal) para quem está mais próximo do intervalo.
         getSubjectCycleInterval(matNome) {
           if (!this.studyCycle) return 7;
           const custom = Number(this.studyCycle.customIntervals?.[matNome]);
           if (!isNaN(custom) && custom >= 1) return custom;
           return Math.max(1, Number(this.studyCycle.defaultIntervalDays) || 7);
         },
-    getSubjectsForDate(dateStr) {
+
+        // Monta e congela o plano fixo do microciclo para evitar repor matérias ao concluir
+        ensureMicrocyclePlanForDate(dateStr) {
           if (!this.studyCycle.enabled || !Array.isArray(this.studyCycle.selectedMaterias) || this.studyCycle.selectedMaterias.length === 0) {
             return [];
           }
@@ -2804,6 +2800,10 @@
           const selected = this.studyCycle.selectedMaterias;
           const startStr = this.studyCycle.startDate || this.getTodayISO();
           if (dateStr < startStr) return [];
+
+          if (!this.studyCycle.dailyPlanByDate || typeof this.studyCycle.dailyPlanByDate !== 'object') {
+            this.studyCycle.dailyPlanByDate = {};
+          }
 
           const microDays = Math.max(1, Number(this.studyCycle.microcycleDays) || 7);
           const maxPerDay = Math.max(1, Number(this.studyCycle.maxSubjectsPerDay) || 3);
@@ -2821,10 +2821,19 @@
             if (this.studyCycle.endDate && dStr > this.studyCycle.endDate) break;
             cycleDays.push(dStr);
           }
+          if (cycleDays.length === 0) return [];
+
+          if (cycleDays.every(d => Array.isArray(this.studyCycle.dailyPlanByDate[d]))) {
+            return this.studyCycle.dailyPlanByDate[dateStr] || [];
+          }
 
           const cycleEndStr = cycleDays[cycleDays.length - 1] || cycleStartStr;
           const scheduleByDay = {};
-          cycleDays.forEach(d => { scheduleByDay[d] = []; });
+          cycleDays.forEach(d => {
+            scheduleByDay[d] = Array.isArray(this.studyCycle.dailyPlanByDate[d])
+              ? [...this.studyCycle.dailyPlanByDate[d]]
+              : [];
+          });
 
           const dueCandidates = [];
           const advanceCandidates = [];
@@ -2875,6 +2884,7 @@
           });
 
           dueCandidates.forEach(cand => {
+            if (cycleDays.some(d => scheduleByDay[d].includes(cand.materia))) return;
             const startSlotIdx = cycleDays.findIndex(d => d >= cand.earliestStr);
             if (startSlotIdx === -1) return;
 
@@ -2893,6 +2903,7 @@
           });
 
           advanceCandidates.forEach(cand => {
+            if (cycleDays.some(d => scheduleByDay[d].includes(cand.materia))) return;
             for (let i = 0; i < cycleDays.length; i++) {
               const dayKey = cycleDays[i];
               if (scheduleByDay[dayKey].length < maxPerDay) {
@@ -2923,12 +2934,34 @@
             }
           }
 
-          return scheduleByDay[dateStr] || [];
+          cycleDays.forEach(d => {
+            this.studyCycle.dailyPlanByDate[d] = scheduleByDay[d];
+          });
+
+          return this.studyCycle.dailyPlanByDate[dateStr] || [];
+        },
+
+        // Lista fixa definida para o dia (máx. maxSubjectsPerDay, sem reposição ao concluir)
+        getPlannedSubjectsForDate(dateStr) {
+          return this.ensureMicrocyclePlanForDate(dateStr) || [];
+        },
+
+        getSubjectsForDate(dateStr) {
+          return this.getPlannedSubjectsForDate(dateStr);
+        },
+
+        // Apenas as matérias do plano daquele dia que ainda NÃO foram concluídas
+        // Vai de 3 -> 2 -> 1 -> 0 sem puxar matérias novas no lugar
+        getRemainingSubjectsForDate(dateStr) {
+          const dayKey = dateStr || this.getTodayISO();
+          const planned = this.getPlannedSubjectsForDate(dayKey);
+          return planned.filter(mName => !this.isSubjectStudiedOnDate(mName, dayKey));
         },
 
         getTodayCycleSubjects() {
-          return this.getSubjectsForDate(this.getTodayISO());
+          return this.getRemainingSubjectsForDate(this.getTodayISO());
         },
+
         // Retorna todos os dias do microciclo atual (respeitando endDate, se houver)
         getMicrocycleDaysList() {
           if (!this.studyCycle.enabled || !Array.isArray(this.studyCycle.selectedMaterias) || this.studyCycle.selectedMaterias.length === 0) {
@@ -3422,7 +3455,8 @@
               maxSubjectsPerDay: Math.max(1, Number(loaded.studyCycle.maxSubjectsPerDay) || 3),
               defaultIntervalDays: Math.max(1, Number(loaded.studyCycle.defaultIntervalDays) || 7),
               selectedMaterias: Array.isArray(loaded.studyCycle.selectedMaterias) ? loaded.studyCycle.selectedMaterias : [],
-              customIntervals: loaded.studyCycle.customIntervals && typeof loaded.studyCycle.customIntervals === 'object' ? loaded.studyCycle.customIntervals : {}
+              customIntervals: loaded.studyCycle.customIntervals && typeof loaded.studyCycle.customIntervals === 'object' ? loaded.studyCycle.customIntervals : {},
+              dailyPlanByDate: loaded.studyCycle.dailyPlanByDate && typeof loaded.studyCycle.dailyPlanByDate === 'object' ? loaded.studyCycle.dailyPlanByDate : {}
             };
           }
 
