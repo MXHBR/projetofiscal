@@ -600,7 +600,7 @@ function appData() {
       let s = String(str)
         .toUpperCase()
         .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
+        .replace(/[\u0300-\u036f]/g, '')
         .replace(/[.,]/g, '')
         .replace(/\s+/g, ' ')
         .trim();
@@ -1030,8 +1030,7 @@ function appData() {
 
     parseBulkTopics(rawText) {
       return rawText
-        .split(/\.(?=\s|$)|
-/)
+        .split(/\.(?=\s|$)|\n/)
         .map(s => s.trim())
         .filter(Boolean);
     },
