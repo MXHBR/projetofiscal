@@ -382,11 +382,17 @@ function appData() {
       }
 
       if (loaded.studyCycle && typeof loaded.studyCycle === 'object') {
+        const safeManualDays = Array.isArray(loaded.studyCycle.manualDays) && loaded.studyCycle.manualDays.length > 0
+          ? loaded.studyCycle.manualDays.map(d => Array.isArray(d) ? [...d] : [])
+          : [[]];
         this.studyCycle = {
           ...this.studyCycle,
           ...loaded.studyCycle,
+          mode: loaded.studyCycle.mode === 'manual' ? 'manual' : 'auto',
           selectedMaterias: Array.isArray(loaded.studyCycle.selectedMaterias) ? loaded.studyCycle.selectedMaterias : [],
           customIntervals: loaded.studyCycle.customIntervals && typeof loaded.studyCycle.customIntervals === 'object' ? loaded.studyCycle.customIntervals : {},
+          difficultMaterias: Array.isArray(loaded.studyCycle.difficultMaterias) ? loaded.studyCycle.difficultMaterias : [],
+          manualDays: safeManualDays,
           dailyPlanByDate: loaded.studyCycle.dailyPlanByDate && typeof loaded.studyCycle.dailyPlanByDate === 'object' ? loaded.studyCycle.dailyPlanByDate : {}
         };
       }
@@ -1239,8 +1245,13 @@ function appData() {
 
     // ==================== CICLO DE ESTUDO E MICROCICLO ====================
     openStudyCycleModal() {
+      const safeManualDays = Array.isArray(this.studyCycle.manualDays) && this.studyCycle.manualDays.length > 0
+        ? this.studyCycle.manualDays.map(d => Array.isArray(d) ? [...d] : [])
+        : [[]];
+
       this.draftCycle = JSON.parse(JSON.stringify({
         enabled: this.studyCycle.enabled,
+        mode: this.studyCycle.mode === 'manual' ? 'manual' : 'auto',
         startDate: this.studyCycle.startDate || this.getTodayISO(),
         microcycleDays: this.studyCycle.microcycleDays || 7,
         maxSubjectsPerDay: this.studyCycle.maxSubjectsPerDay || 3,
@@ -1248,9 +1259,70 @@ function appData() {
         endDate: this.studyCycle.endDate || '',
         selectedMaterias: Array.isArray(this.studyCycle.selectedMaterias) ? this.studyCycle.selectedMaterias : [],
         customIntervals: this.studyCycle.customIntervals || {},
+        difficultMaterias: Array.isArray(this.studyCycle.difficultMaterias) ? this.studyCycle.difficultMaterias : [],
+        manualDays: safeManualDays,
         dailyPlanByDate: {}
       }));
       this.showStudyCycleModal = true;
+      this.refreshIcons();
+    },
+
+    openManualCycleBuilderModal() {
+      if (!Array.isArray(this.draftCycle.manualDays) || this.draftCycle.manualDays.length === 0) {
+        this.draftCycle.manualDays = [[]];
+      }
+      this.showManualCycleModal = true;
+      this.refreshIcons();
+    },
+
+    addManualCycleDay() {
+      if (!Array.isArray(this.draftCycle.manualDays)) {
+        this.draftCycle.manualDays = [];
+      }
+      this.draftCycle.manualDays.push([]);
+      this.refreshIcons();
+    },
+
+    removeManualCycleDay(dayIdx) {
+      if (!Array.isArray(this.draftCycle.manualDays) || this.draftCycle.manualDays.length <= 1) return;
+      this.draftCycle.manualDays.splice(dayIdx, 1);
+      this.refreshIcons();
+    },
+
+    addMateriaToManualDay(dayIdx, matName) {
+      if (!matName || !Array.isArray(this.draftCycle.manualDays)) return;
+      const dayList = this.draftCycle.manualDays[dayIdx];
+      if (!Array.isArray(dayList)) return;
+      const maxPerDay = Math.max(1, Number(this.draftCycle.maxSubjectsPerDay) || 3);
+      if (dayList.length >= maxPerDay) return;
+      if (!dayList.includes(matName)) {
+        dayList.push(matName);
+      }
+      this.refreshIcons();
+    },
+
+    removeMateriaFromManualDay(dayIdx, matIdx) {
+      if (!Array.isArray(this.draftCycle.manualDays)) return;
+      const dayList = this.draftCycle.manualDays[dayIdx];
+      if (!Array.isArray(dayList)) return;
+      dayList.splice(matIdx, 1);
+      this.refreshIcons();
+    },
+
+    isDraftDifficultMateria(matName) {
+      return Array.isArray(this.draftCycle.difficultMaterias) && this.draftCycle.difficultMaterias.includes(matName);
+    },
+
+    toggleDraftDifficultMateria(matName) {
+      if (!Array.isArray(this.draftCycle.difficultMaterias)) {
+        this.draftCycle.difficultMaterias = [];
+      }
+      const idx = this.draftCycle.difficultMaterias.indexOf(matName);
+      if (idx === -1) {
+        this.draftCycle.difficultMaterias.push(matName);
+      } else {
+        this.draftCycle.difficultMaterias.splice(idx, 1);
+      }
       this.refreshIcons();
     },
 
@@ -1265,6 +1337,7 @@ function appData() {
       } else {
         this.draftCycle.selectedMaterias = this.materias.map(m => m.nome);
       }
+      this.refreshIcons();
     },
 
     toggleCycleMateria(matName) {
@@ -1273,7 +1346,13 @@ function appData() {
         this.draftCycle.selectedMaterias.push(matName);
       } else {
         this.draftCycle.selectedMaterias.splice(idx, 1);
+        if (Array.isArray(this.draftCycle.manualDays)) {
+          this.draftCycle.manualDays = this.draftCycle.manualDays.map(dayList =>
+            Array.isArray(dayList) ? dayList.filter(m => m !== matName) : []
+          );
+        }
       }
+      this.refreshIcons();
     },
 
     setCustomCycleInterval(matName, val) {
@@ -1283,8 +1362,11 @@ function appData() {
 
     clearStudyCycle() {
       this.draftCycle.enabled = false;
+      this.draftCycle.mode = 'auto';
       this.draftCycle.selectedMaterias = [];
       this.draftCycle.customIntervals = {};
+      this.draftCycle.difficultMaterias = [];
+      this.draftCycle.manualDays = [[]];
       this.draftCycle.endDate = '';
       this.draftCycle.dailyPlanByDate = {};
       this.saveStudyCycleModal();
@@ -1293,6 +1375,7 @@ function appData() {
     saveStudyCycleModal() {
       this.studyCycle = JSON.parse(JSON.stringify(this.draftCycle));
       this.showStudyCycleModal = false;
+      this.showManualCycleModal = false;
       this.evaluateCycleAlertStatus();
       this.saveAll();
       this.refreshIcons();
@@ -1300,6 +1383,11 @@ function appData() {
 
     getSubjectCycleInterval(matName) {
       return Math.max(1, Number(this.studyCycle.customIntervals?.[matName]) || Number(this.studyCycle.defaultIntervalDays) || 7);
+    },
+
+    isDifficultSubject(matName) {
+      return Array.isArray(this.studyCycle.difficultMaterias) &&
+        this.studyCycle.difficultMaterias.some(d => this.isSameMateria(d, matName));
     },
 
     isCycleExpired() {
@@ -1325,6 +1413,48 @@ function appData() {
       return this.isMateriaStudiedOnDate(matName, today);
     },
 
+    /**
+     * Seleciona até maxPerDay matérias a partir de uma lista ordenada `candidates`,
+     * evitando colocar mais de 1 matéria difícil no mesmo dia, exceto quando for
+     * o mínimo inevitável para não exceder o microciclo (ou quando restam apenas
+     * difíceis e há vagas no dia).
+     */
+    pickSubjectsRespectingDifficulty(candidates, maxPerDay, alreadyChosen = []) {
+      const chosen = [...alreadyChosen];
+      const remainingSlots = () => Math.max(0, maxPerDay - chosen.length);
+      if (remainingSlots() === 0) return chosen;
+
+      const isDiff = (name) => this.isDifficultSubject(name);
+      const countDiff = (arr) => arr.filter(isDiff).length;
+
+      const easyPool = candidates.filter(m => !isDiff(m) && !chosen.includes(m));
+      const hardPool = candidates.filter(m => isDiff(m) && !chosen.includes(m));
+
+      // Se ainda não há nenhuma matéria difícil no dia, podemos incluir no máximo 1 difícil
+      // (a menos que não haja nenhuma fácil disponível e seja o mínimo inevitável)
+      if (countDiff(chosen) === 0) {
+        if (easyPool.length > 0) {
+          chosen.push(easyPool.shift());
+        } else if (hardPool.length > 0 && remainingSlots() > 0) {
+          // Mínimo inevitável: só há matérias difíceis disponíveis
+          chosen.push(hardPool.shift());
+        }
+      }
+
+      // Preencher vagas restantes preferencialmente com matérias não difíceis
+      while (remainingSlots() > 0 && easyPool.length > 0) {
+        chosen.push(easyPool.shift());
+      }
+
+      // Caso ainda sobrem vagas e só existam matérias difíceis na fila (mínimo inevitável),
+      // preenche com difíceis para não desperdiçar o microciclo
+      while (remainingSlots() > 0 && hardPool.length > 0) {
+        chosen.push(hardPool.shift());
+      }
+
+      return chosen;
+    },
+
     buildMicrocycleScheduleMap() {
       const map = {};
       if (!this.studyCycle.enabled || !Array.isArray(this.studyCycle.selectedMaterias) || this.studyCycle.selectedMaterias.length === 0) {
@@ -1334,7 +1464,35 @@ function appData() {
       const today = this.getTodayISO();
       const totalDays = Math.max(1, Number(this.studyCycle.microcycleDays) || 7);
       const maxPerDay = Math.max(1, Number(this.studyCycle.maxSubjectsPerDay) || 3);
+      const mode = this.studyCycle.mode === 'manual' ? 'manual' : 'auto';
 
+      // Modo Manual: repete a sequência base de dias até o fim do microciclo / prazo final
+      if (mode === 'manual') {
+        const rawDays = Array.isArray(this.studyCycle.manualDays) && this.studyCycle.manualDays.length > 0
+          ? this.studyCycle.manualDays
+          : [[]];
+        const cycleLen = rawDays.length;
+
+        for (let offset = 0; offset < totalDays; offset++) {
+          const dateISO = this.addDaysISO(today, offset);
+          if (this.studyCycle.endDate && dateISO > this.studyCycle.endDate) {
+            map[dateISO] = [];
+            continue;
+          }
+
+          const templateDay = rawDays[offset % cycleLen] || [];
+          const validDaySubjects = templateDay
+            .filter(mName => this.studyCycle.selectedMaterias.includes(mName))
+            .slice(0, maxPerDay);
+
+          map[dateISO] = validDaySubjects;
+        }
+        return map;
+      }
+
+      // Modo Automático: inspeciona a última ocorrência real de cada matéria anterior ao dia,
+      // seleciona as que atingiram seu intervalo e prioriza as mais antigas primeiro,
+      // evitando juntar difíceis (permitindo o mínimo inevitável se necessário).
       const lastOccurrence = {};
       for (const mName of this.studyCycle.selectedMaterias) {
         lastOccurrence[mName] = this.getLastStudiedDateBefore(mName, today);
@@ -1348,11 +1506,10 @@ function appData() {
         }
 
         const alreadyStudiedToday = this.studyCycle.selectedMaterias.filter(m => this.isMateriaStudiedOnDate(m, dateISO));
-        const chosen = [...alreadyStudiedToday];
 
         const eligible = [];
         for (const mName of this.studyCycle.selectedMaterias) {
-          if (chosen.includes(mName)) continue;
+          if (alreadyStudiedToday.includes(mName)) continue;
           const interval = this.getSubjectCycleInterval(mName);
           const last = lastOccurrence[mName];
           const daysSince = last ? this.diffDaysISO(last, dateISO) : 9999;
@@ -1366,15 +1523,14 @@ function appData() {
           }
         }
 
+        // Mais antigas primeiro (maior dias sem estudar; em empate, data mais antiga)
         eligible.sort((a, b) => {
           if (b.daysSince !== a.daysSince) return b.daysSince - a.daysSince;
           return a.lastDate.localeCompare(b.lastDate);
         });
 
-        for (const cand of eligible) {
-          if (chosen.length >= maxPerDay) break;
-          chosen.push(cand.nome);
-        }
+        const orderedCandidates = eligible.map(e => e.nome);
+        const chosen = this.pickSubjectsRespectingDifficulty(orderedCandidates, maxPerDay, alreadyStudiedToday);
 
         for (const mName of chosen) {
           lastOccurrence[mName] = dateISO;
@@ -1415,6 +1571,7 @@ function appData() {
           nome: mName,
           cor: this.getMateriaColor(mName),
           interval: this.getSubjectCycleInterval(mName),
+          isDifficult: this.isDifficultSubject(mName),
           studied: this.isMateriaStudiedOnDate(mName, dateStr)
         }));
 
