@@ -57,6 +57,9 @@ function appData() {
     syncing: false,
     lastSync: null,
     isLoaded: false,
+    _iconRafId: null,
+    _scheduleCacheKey: '',
+    _scheduleCacheMap: null,
 
     // Dados Principais
     materias: [],
@@ -195,10 +198,10 @@ function appData() {
       }
 
       setInterval(() => {
-        if (this.userSession && this.isLoaded) {
+        if (this.userSession && this.isLoaded && !document.hidden) {
           this.backgroundSync();
         }
-      }, 5000);
+      }, 30000);
 
       this.refreshIcons();
     },
@@ -219,8 +222,12 @@ function appData() {
     },
 
     refreshIcons() {
-      this.$nextTick(() => {
-        if (window.lucide) {
+      if (this._iconRafId) return;
+      this._iconRafId = requestAnimationFrame(() => {
+        this._iconRafId = null;
+        if (!window.lucide || typeof window.lucide.createIcons !== 'function') return;
+        const pendingIcons = document.querySelectorAll('[data-lucide]');
+        if (pendingIcons.length > 0) {
           window.lucide.createIcons();
         }
       });
@@ -1455,9 +1462,38 @@ function appData() {
       return chosen;
     },
 
+    getScheduleCacheFingerprint() {
+      const sc = this.studyCycle || {};
+      const lastRec = this.questoesRecords && this.questoesRecords.length > 0
+        ? this.questoesRecords[0]
+        : null;
+      const recSig = `${this.questoesRecords?.length || 0}:${lastRec?.id || ''}:${lastRec?.data || ''}:${lastRec?.materia || ''}`;
+      return [
+        sc.enabled ? 1 : 0,
+        sc.mode || 'auto',
+        sc.startDate || '',
+        sc.microcycleDays || 7,
+        sc.maxSubjectsPerDay || 3,
+        sc.defaultIntervalDays || 7,
+        sc.endDate || '',
+        JSON.stringify(sc.selectedMaterias || []),
+        JSON.stringify(sc.customIntervals || {}),
+        JSON.stringify(sc.difficultMaterias || []),
+        JSON.stringify(sc.manualDays || []),
+        recSig
+      ].join('|');
+    },
+
     buildMicrocycleScheduleMap() {
+      const fp = this.getScheduleCacheFingerprint();
+      if (this._scheduleCacheMap && this._scheduleCacheKey === fp) {
+        return this._scheduleCacheMap;
+      }
+
       const map = {};
       if (!this.studyCycle.enabled || !Array.isArray(this.studyCycle.selectedMaterias) || this.studyCycle.selectedMaterias.length === 0) {
+        this._scheduleCacheKey = fp;
+        this._scheduleCacheMap = map;
         return map;
       }
 
@@ -1487,6 +1523,8 @@ function appData() {
 
           map[dateISO] = validDaySubjects;
         }
+        this._scheduleCacheKey = fp;
+        this._scheduleCacheMap = map;
         return map;
       }
 
@@ -1539,6 +1577,8 @@ function appData() {
         map[dateISO] = chosen;
       }
 
+      this._scheduleCacheKey = fp;
+      this._scheduleCacheMap = map;
       return map;
     },
 
