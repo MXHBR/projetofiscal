@@ -1335,6 +1335,35 @@
         </button>
       </div>
 
+      <!-- Modo de Montagem: Automático ou Manual -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-950/70 border border-slate-800 rounded-xl p-3 text-xs">
+        <div class="flex items-center space-x-2">
+          <span class="text-slate-400 font-semibold">Modo de Montagem:</span>
+          <div class="inline-flex rounded-lg bg-slate-900 border border-slate-800 p-0.5">
+            <button type="button"
+                    @click="draftCycle.mode = 'auto'"
+                    :class="(draftCycle.mode || 'auto') === 'auto' ? 'bg-indigo-600 text-white font-bold' : 'text-slate-400 hover:text-slate-200'"
+                    class="px-2.5 py-1 rounded-md text-[11px] transition cursor-pointer">
+              Automático
+            </button>
+            <button type="button"
+                    @click="draftCycle.mode = 'manual'"
+                    :class="draftCycle.mode === 'manual' ? 'bg-indigo-600 text-white font-bold' : 'text-slate-400 hover:text-slate-200'"
+                    class="px-2.5 py-1 rounded-md text-[11px] transition cursor-pointer">
+              Manual
+            </button>
+          </div>
+        </div>
+
+        <button type="button"
+                x-show="draftCycle.mode === 'manual'"
+                @click="openManualCycleBuilderModal()"
+                class="bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer">
+          <i data-lucide="layout-grid" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span>Montar Dias Manualmente</span>
+        </button>
+      </div>
+
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 text-xs">
         <label class="flex items-center space-x-2 cursor-pointer font-semibold text-slate-200">
           <input type="checkbox" x-model="draftCycle.enabled" class="rounded bg-slate-900 border-slate-700 text-indigo-600 focus:ring-0 w-4 h-4">
@@ -1353,13 +1382,13 @@
                  class="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
         </div>
 
-        <div>
+        <div x-show="(draftCycle.mode || 'auto') === 'auto'">
           <label class="text-[11px] text-slate-400 block mb-1">Intervalo Padrão (a cada X dias)</label>
           <input type="number" min="1" x-model.number="draftCycle.defaultIntervalDays"
                  class="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
         </div>
 
-        <div class="sm:col-span-2">
+        <div :class="(draftCycle.mode || 'auto') === 'auto' ? 'sm:col-span-2' : 'sm:col-span-3'">
           <label class="text-[11px] text-slate-400 block mb-1">Prazo Final do Ciclo (Opcional)</label>
           <input type="date" x-model="draftCycle.endDate"
                  class="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
@@ -1390,12 +1419,26 @@
               </label>
 
               <div class="flex items-center space-x-2 shrink-0" x-show="draftCycle.selectedMaterias.includes(mat.nome)">
-                <span class="text-[11px] text-slate-400">A cada:</span>
-                <input type="number" min="1"
-                       :value="draftCycle.customIntervals[mat.nome] || draftCycle.defaultIntervalDays"
-                       @input="setCustomCycleInterval(mat.nome, $event.target.value)"
-                       class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500">
-                <span class="text-[11px] text-slate-400">dias</span>
+                <!-- Botão Matéria Difícil -->
+                <button type="button"
+                        @click="toggleDraftDifficultMateria(mat.nome)"
+                        :class="(draftCycle.difficultMaterias || []).includes(mat.nome) ? 'bg-rose-500/20 text-rose-300 border-rose-500/50 font-bold' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-slate-200'"
+                        class="px-2 py-1 rounded-lg border text-[11px] flex items-center space-x-1 transition cursor-pointer"
+                        title="Marcar matéria como difícil para evitar que apareça junto de outras difíceis">
+                  <i data-lucide="flame" class="w-3 h-3" :class="(draftCycle.difficultMaterias || []).includes(mat.nome) ? 'text-rose-400' : ''"></i>
+                  <span>Difícil</span>
+                </button>
+
+                <template x-if="(draftCycle.mode || 'auto') === 'auto'">
+                  <div class="flex items-center space-x-1.5">
+                    <span class="text-[11px] text-slate-400">A cada:</span>
+                    <input type="number" min="1"
+                           :value="draftCycle.customIntervals[mat.nome] || draftCycle.defaultIntervalDays"
+                           @input="setCustomCycleInterval(mat.nome, $event.target.value)"
+                           class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500">
+                    <span class="text-[11px] text-slate-400">dias</span>
+                  </div>
+                </template>
               </div>
             </div>
           </template>
@@ -1412,6 +1455,104 @@
             Salvar Ciclo
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- POP-UP MONTAGEM MANUAL DO CICLO (CARDS POR DIA COM REPETIÇÃO AUTOMÁTICA ATÉ O PRAZO) -->
+  <div x-show="showManualCycleModal" x-cloak class="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4" @click.self="showManualCycleModal = false">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 w-full max-w-4xl space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="flex items-center space-x-2 text-amber-400">
+          <i data-lucide="layout-grid" class="w-5 h-5"></i>
+          <div>
+            <h3 class="font-bold text-slate-100 text-base">Montagem Manual por Dia</h3>
+            <p class="text-[11px] text-slate-400">Monte a sequência base dos dias; ao final das matérias, o bloco se repete até o prazo máximo.</p>
+          </div>
+        </div>
+        <button @click="showManualCycleModal = false" class="text-slate-400 hover:text-white p-1 cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950/70 border border-slate-800 rounded-xl p-3 text-xs">
+        <div class="flex items-center space-x-3">
+          <span class="text-slate-400">Dias na sequência base: <strong class="text-slate-100" x-text="(draftCycle.manualDays || []).length"></strong></span>
+          <span class="text-slate-400">Máx./dia: <strong class="text-slate-100" x-text="draftCycle.maxSubjectsPerDay || 3"></strong></span>
+        </div>
+        <div class="flex items-center space-x-2">
+          <button type="button" @click="addManualCycleDay()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1 rounded-lg text-xs font-semibold flex items-center space-x-1 cursor-pointer">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>Adicionar Dia</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Cards de Cada Dia da Sequência Manual -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[55vh] overflow-y-auto pr-1">
+        <template x-for="(dayList, dIdx) in (draftCycle.manualDays || [])" :key="'man_day_' + dIdx">
+          <div class="bg-slate-850/90 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+              <div class="flex items-center space-x-2">
+                <span class="text-xs font-extrabold text-indigo-300 uppercase tracking-wider" x-text="'Dia ' + (dIdx + 1)"></span>
+                <span class="text-[10px] font-mono text-slate-400" x-text="formatDate(addDaysISO(getTodayISO(), dIdx))"></span>
+              </div>
+              <button type="button"
+                      x-show="(draftCycle.manualDays || []).length > 1"
+                      @click="removeManualCycleDay(dIdx)"
+                      class="text-slate-500 hover:text-rose-400 p-0.5 cursor-pointer"
+                      title="Remover este dia">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+
+            <!-- Matérias já colocadas neste dia -->
+            <div class="space-y-1.5 flex-1">
+              <template x-for="(mName, mIdx) in dayList" :key="'man_m_' + dIdx + '_' + mIdx">
+                <div class="bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs">
+                  <div class="flex items-center space-x-2 min-w-0">
+                    <span class="w-2 h-2 rounded-full shrink-0" :style="`background-color: ${getMateriaColor(mName)}`"></span>
+                    <span class="text-slate-100 font-medium truncate" x-text="mName"></span>
+                    <span x-show="(draftCycle.difficultMaterias || []).includes(mName)"
+                          class="text-[9px] px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold shrink-0">
+                      Difícil
+                    </span>
+                  </div>
+                  <button type="button" @click="removeMateriaFromManualDay(dIdx, mIdx)" class="text-slate-500 hover:text-rose-400 shrink-0 cursor-pointer">
+                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </template>
+
+              <div x-show="dayList.length === 0" class="py-4 text-center text-[11px] text-slate-500 border border-dashed border-slate-800 rounded-lg">
+                Nenhuma matéria neste dia
+              </div>
+            </div>
+
+            <!-- Seletor para adicionar matéria ao dia -->
+            <div class="pt-2 border-t border-slate-800/80">
+              <select @change="if ($event.target.value) { addMateriaToManualDay(dIdx, $event.target.value); $event.target.value = ''; }"
+                      :disabled="dayList.length >= (draftCycle.maxSubjectsPerDay || 3)"
+                      class="w-full bg-slate-950 border border-slate-800 disabled:opacity-50 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                <option value="" x-text="dayList.length >= (draftCycle.maxSubjectsPerDay || 3) ? 'Limite diário atingido' : '+ Adicionar matéria ao Dia ' + (dIdx + 1)"></option>
+                <template x-for="mName in draftCycle.selectedMaterias" :key="'opt_man_' + dIdx + '_' + mName">
+                  <option :value="mName"
+                          :disabled="dayList.includes(mName)"
+                          x-text="mName + ((draftCycle.difficultMaterias || []).includes(mName) ? ' [Difícil]' : '')"></option>
+                </template>
+              </select>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <div class="flex items-center justify-between pt-3 border-t border-slate-800">
+        <span class="text-[11px] text-slate-400">
+          Ao concluir os dias montados, a sequência reinicia automaticamente até o prazo final/microciclo.
+        </span>
+        <button type="button" @click="showManualCycleModal = false" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-1.5 rounded-lg text-xs font-semibold cursor-pointer">
+          Concluir Montagem Manual
+        </button>
       </div>
     </div>
   </div>
