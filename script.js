@@ -1,6 +1,6 @@
 // ==================== SUPABASE CLIENT ====================
-const SUPABASE_URL = 'https://wubxcmrzbbvpxuibnrvf.supabase.co';
-const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind1YnhjbXJ6YmJ2cHh1aWJucnZmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ5NjI5OTAsImV4cCI6MjA5MDUzODk5MH0.u_2V8N04Q2G_qC0s_j8U6E-cU_7vA2T8F_nJ9W-vA2M';
+const SUPABASE_URL = 'https://niyvnlrjbwcjglohlwwb.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_AYwAeFRkt4LPW9LFniYJbQ_qlMeHCrq';
 
 let supabaseClient = null;
 try {
