@@ -2108,3 +2108,5 @@ function appData() {
     }
   };
 }
+
+window.appData = appData;
