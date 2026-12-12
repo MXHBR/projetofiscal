@@ -1,6 +1,10 @@
 // ==================== SUPABASE CLIENT ====================
 const SUPABASE_URL = 'https://niyvnlrjbwcjglohlwwb.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_AYwAeFRkt4LPW9LFniYJbQ_qlMeHCrq';
+const ROW_ID = 'dados_auditor';
+const LOCAL_KEY = 'auditor_fiscal_safe_v3';
+const TAB_KEY = 'auditor_active_tab';
+const THEME_KEY = 'auditor_theme_mode';
 
 let supabaseClient = null;
 try {
@@ -37,8 +41,10 @@ function appData() {
     loginError: '',
 
     // Tema e Navegação
-    themeMode: localStorage.getItem('af_theme_mode') || 'dark',
-    activeTab: localStorage.getItem('af_active_tab') || 'dashboard',
+    themeMode: localStorage.getItem(THEME_KEY) || localStorage.getItem('af_theme_mode') || 'light',
+    activeTab: (['dashboard', 'materias', 'questoes', 'gargalos'].includes(localStorage.getItem(TAB_KEY)))
+      ? localStorage.getItem(TAB_KEY)
+      : (localStorage.getItem('af_active_tab') || 'dashboard'),
     mobileMenuOpen: false,
     tabs: [
       { id: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard' },
@@ -50,6 +56,7 @@ function appData() {
     // Sincronização
     syncing: false,
     lastSync: null,
+    isLoaded: false,
 
     // Dados Principais
     materias: [],
@@ -57,6 +64,8 @@ function appData() {
     gargalos: [],
     exams: [],
     pinnedNotes: [],
+    flashcardsCE: [],
+    ceDashboardCards: null,
 
     // Busca Rápida
     quickSearchQuery: '',
@@ -85,29 +94,34 @@ function appData() {
     // Ciclo de Estudo
     studyCycle: {
       enabled: false,
+      startDate: '',
       microcycleDays: 7,
       maxSubjectsPerDay: 3,
-      defaultIntervalDays: 3,
+      defaultIntervalDays: 7,
       endDate: '',
       selectedMaterias: [],
-      customIntervals: {}
+      customIntervals: {},
+      dailyPlanByDate: {}
     },
     cycleOffScheduleAlert: {
       active: false,
       studiedMateria: '',
-      date: ''
+      date: '',
+      targetDate: ''
     },
 
     // Modais
     showStudyCycleModal: false,
     draftCycle: {
       enabled: true,
+      startDate: '',
       microcycleDays: 7,
       maxSubjectsPerDay: 3,
-      defaultIntervalDays: 3,
+      defaultIntervalDays: 7,
       endDate: '',
       selectedMaterias: [],
-      customIntervals: {}
+      customIntervals: {},
+      dailyPlanByDate: {}
     },
 
     showBottlenecksPopup: false,
@@ -176,8 +190,22 @@ function appData() {
 
       await this.checkAuthSession();
 
+      if (this.userSession) {
+        await this.startAuthenticatedApp();
+      }
+
+      setInterval(() => {
+        if (this.userSession && this.isLoaded) {
+          this.backgroundSync();
+        }
+      }, 5000);
+
+      this.refreshIcons();
+    },
+
+    async startAuthenticatedApp() {
       this.loadLocalData();
-      if (this.userSession && supabaseClient) {
+      if (supabaseClient) {
         await this.loadFromSupabase();
       }
 
@@ -186,6 +214,7 @@ function appData() {
       }
 
       this.evaluateCycleAlertStatus();
+      this.isLoaded = true;
       this.refreshIcons();
     },
 
@@ -207,6 +236,12 @@ function appData() {
       try {
         const { data } = await supabaseClient.auth.getSession();
         this.userSession = data?.session || null;
+
+        supabaseClient.auth.onAuthStateChange((_event, session) => {
+          this.userSession = session;
+          if (!session) this.isLoaded = false;
+          this.refreshIcons();
+        });
       } catch (e) {
         console.warn('Erro ao verificar sessão:', e);
         this.userSession = null;
@@ -222,7 +257,7 @@ function appData() {
       try {
         if (!supabaseClient) {
           this.userSession = { user: { email: this.loginEmail || 'local@auditor.com' } };
-          this.loadLocalData();
+          await this.startAuthenticatedApp();
           return;
         }
         const { data, error } = await supabaseClient.auth.signInWithPassword({
@@ -231,7 +266,8 @@ function appData() {
         });
         if (error) throw error;
         this.userSession = data.session;
-        await this.loadFromSupabase();
+        this.loginPassword = '';
+        await this.startAuthenticatedApp();
       } catch (err) {
         this.loginError = err.message || 'Falha ao autenticar. Verifique e-mail e senha.';
       } finally {
@@ -245,27 +281,149 @@ function appData() {
         await supabaseClient.auth.signOut();
       }
       this.userSession = null;
+      this.isLoaded = false;
       this.loginPassword = '';
       this.refreshIcons();
     },
 
-    // ==================== PERSISTÊNCIA LOCAL E SUPABASE ====================
+    // ==================== NORMALIZAÇÃO E COMPATIBILIDADE DE DADOS ====================
+    normalizeLoadedPayload(loaded) {
+      if (!loaded || typeof loaded !== 'object') return;
+
+      if (loaded.themeMode && ['light', 'dark'].includes(loaded.themeMode) && !localStorage.getItem(THEME_KEY)) {
+        this.themeMode = loaded.themeMode;
+        this.applyTheme();
+      }
+
+      if (Array.isArray(loaded.materias) && loaded.materias.length > 0) {
+        this.materias = loaded.materias.map(m => ({
+          ...m,
+          topicos: (m.topicos || []).map(t => ({
+            ...t,
+            status: t.status || (t.concluido ? 'concluido' : 'pendente')
+          }))
+        }));
+      } else if (this.materias.length === 0) {
+        this.materias = JSON.parse(JSON.stringify(DEFAULT_MATERIAS));
+      }
+
+      // Mescla questoes / questoesRecords / estudos preservando todos os registros antigos
+      const mergedList = [];
+      const rawQuestoes = Array.isArray(loaded.questoes)
+        ? loaded.questoes
+        : (Array.isArray(loaded.questoesRecords) ? loaded.questoesRecords : []);
+
+      rawQuestoes.forEach(q => {
+        mergedList.push({
+          id: q.id || this.generateId('qst'),
+          data: q.data || this.getTodayISO(),
+          materia: q.materia || 'Geral',
+          tipo: q.tipo || 'Resolução de Questões',
+          assunto: q.assunto || '',
+          total: Number(q.total) || 0,
+          acertos: Number(q.acertos) || 0,
+          anotacao: q.anotacao || '',
+          gargaloId: q.gargaloId || null,
+          importId: q.importId || q.importBatchId || null
+        });
+      });
+
+      if (Array.isArray(loaded.estudos)) {
+        loaded.estudos.forEach(e => {
+          const exists = mergedList.some(q => q.id === e.id || (e.questaoId && q.id === e.questaoId));
+          if (!exists) {
+            mergedList.push({
+              id: e.id || this.generateId('est'),
+              data: e.data || this.getTodayISO(),
+              materia: e.materia || 'Geral',
+              tipo: e.tipo || 'Estudo Teórico',
+              assunto: e.assunto || '',
+              total: Number(e.total) || 0,
+              acertos: Number(e.acertos) || 0,
+              anotacao: e.anotacao || '',
+              gargaloId: e.gargaloId || null,
+              importId: e.importId || e.importBatchId || null
+            });
+          }
+        });
+      }
+
+      this.questoesRecords = mergedList;
+
+      if (Array.isArray(loaded.gargalos)) {
+        this.gargalos = loaded.gargalos;
+      }
+
+      if (Array.isArray(loaded.exams)) {
+        this.exams = loaded.exams.map(ex => ({
+          id: ex.id || this.generateId('exam'),
+          title: ex.title || 'Prova',
+          date: ex.date || this.getTodayISO(),
+          score: ex.score !== undefined ? ex.score : '',
+          maxScore: ex.maxScore !== undefined ? ex.maxScore : '100',
+          weakPoints: ex.weakPoints || ''
+        }));
+      }
+
+      if (Array.isArray(loaded.pinnedNotes)) {
+        this.pinnedNotes = loaded.pinnedNotes.map(n => {
+          if (typeof n === 'string') {
+            return { id: this.generateId('note'), type: 'text', title: 'Anotação', text: n, items: [] };
+          }
+          return n;
+        });
+      }
+
+      if (Array.isArray(loaded.flashcardsCE)) {
+        this.flashcardsCE = loaded.flashcardsCE;
+      }
+      if (loaded.ceDashboardCards !== undefined) {
+        this.ceDashboardCards = loaded.ceDashboardCards;
+      }
+
+      if (loaded.studyCycle && typeof loaded.studyCycle === 'object') {
+        this.studyCycle = {
+          ...this.studyCycle,
+          ...loaded.studyCycle,
+          selectedMaterias: Array.isArray(loaded.studyCycle.selectedMaterias) ? loaded.studyCycle.selectedMaterias : [],
+          customIntervals: loaded.studyCycle.customIntervals && typeof loaded.studyCycle.customIntervals === 'object' ? loaded.studyCycle.customIntervals : {},
+          dailyPlanByDate: loaded.studyCycle.dailyPlanByDate && typeof loaded.studyCycle.dailyPlanByDate === 'object' ? loaded.studyCycle.dailyPlanByDate : {}
+        };
+      }
+
+      if (loaded.cycleOffScheduleAlert && typeof loaded.cycleOffScheduleAlert === 'object') {
+        this.cycleOffScheduleAlert = {
+          ...this.cycleOffScheduleAlert,
+          ...loaded.cycleOffScheduleAlert
+        };
+      }
+    },
+
+    buildStoragePayload() {
+      return {
+        themeMode: this.themeMode,
+        studyCycle: this.studyCycle,
+        cycleOffScheduleAlert: this.cycleOffScheduleAlert,
+        materias: this.materias,
+        questoes: this.questoesRecords,
+        questoesRecords: this.questoesRecords,
+        estudos: this.questoesRecords,
+        gargalos: this.gargalos,
+        flashcardsCE: this.flashcardsCE,
+        ceDashboardCards: this.ceDashboardCards,
+        pinnedNotes: this.pinnedNotes,
+        exams: this.exams,
+        updatedAt: new Date().toISOString()
+      };
+    },
+
+    // ==================== PERSISTÊNCIA LOCAL E SUPABASE (dadosauditor / dados_auditor) ====================
     loadLocalData() {
       try {
-        const raw = localStorage.getItem('af_study_data_v6');
+        const raw = localStorage.getItem(LOCAL_KEY) || localStorage.getItem('af_study_data_v6');
         if (raw) {
           const parsed = JSON.parse(raw);
-          this.materias = Array.isArray(parsed.materias) && parsed.materias.length ? parsed.materias : JSON.parse(JSON.stringify(DEFAULT_MATERIAS));
-          this.questoesRecords = Array.isArray(parsed.questoesRecords) ? parsed.questoesRecords : [];
-          this.gargalos = Array.isArray(parsed.gargalos) ? parsed.gargalos : [];
-          this.exams = Array.isArray(parsed.exams) ? parsed.exams : [];
-          this.pinnedNotes = Array.isArray(parsed.pinnedNotes) ? parsed.pinnedNotes : [];
-          if (parsed.studyCycle) {
-            this.studyCycle = { ...this.studyCycle, ...parsed.studyCycle };
-          }
-          if (parsed.cycleOffScheduleAlert) {
-            this.cycleOffScheduleAlert = { ...this.cycleOffScheduleAlert, ...parsed.cycleOffScheduleAlert };
-          }
+          this.normalizeLoadedPayload(parsed);
         } else {
           this.materias = JSON.parse(JSON.stringify(DEFAULT_MATERIAS));
         }
@@ -276,77 +434,86 @@ function appData() {
     },
 
     async saveAll() {
-      const payload = {
-        materias: this.materias,
-        questoesRecords: this.questoesRecords,
-        gargalos: this.gargalos,
-        exams: this.exams,
-        pinnedNotes: this.pinnedNotes,
-        studyCycle: this.studyCycle,
-        cycleOffScheduleAlert: this.cycleOffScheduleAlert,
-        updatedAt: new Date().toISOString()
-      };
+      const payload = this.buildStoragePayload();
 
       try {
-        localStorage.setItem('af_study_data_v6', JSON.stringify(payload));
+        localStorage.setItem(LOCAL_KEY, JSON.stringify(payload));
       } catch (e) {
         console.error('Erro ao salvar no localStorage:', e);
       }
 
-      if (!supabaseClient || !this.userSession?.user?.id) return;
+      await this.saveToSupabase(payload);
+    },
+
+    async saveToSupabase(payload) {
+      if (!supabaseClient || !this.userSession) return;
 
       this.syncing = true;
       try {
-        const userId = this.userSession.user.id;
         const { error } = await supabaseClient
-          .from('user_study_state')
-          .upsert({
-            user_id: userId,
-            data: payload,
-            updated_at: new Date().toISOString()
-          }, { onConflict: 'user_id' });
+          .from('dadosauditor')
+          .upsert({ id: ROW_ID, conteudo: payload });
 
-        if (!error) {
-          this.lastSync = new Date();
-        }
+        if (error) throw error;
+        this.lastSync = new Date();
       } catch (e) {
         console.warn('Falha na sincronização com nuvem:', e);
+        this.lastSync = null;
       } finally {
         this.syncing = false;
       }
     },
 
     async loadFromSupabase() {
-      if (!supabaseClient || !this.userSession?.user?.id) return;
+      if (!supabaseClient) return;
       this.syncing = true;
       try {
-        const userId = this.userSession.user.id;
         const { data, error } = await supabaseClient
-          .from('user_study_state')
-          .select('data, updated_at')
-          .eq('user_id', userId)
-          .maybeSingle();
+          .from('dadosauditor')
+          .select('conteudo')
+          .eq('id', ROW_ID)
+          .single();
 
-        if (!error && data?.data) {
-          const remote = data.data;
-          if (Array.isArray(remote.materias) && remote.materias.length) this.materias = remote.materias;
-          if (Array.isArray(remote.questoesRecords)) this.questoesRecords = remote.questoesRecords;
-          if (Array.isArray(remote.gargalos)) this.gargalos = remote.gargalos;
-          if (Array.isArray(remote.exams)) this.exams = remote.exams;
-          if (Array.isArray(remote.pinnedNotes)) this.pinnedNotes = remote.pinnedNotes;
-          if (remote.studyCycle) this.studyCycle = { ...this.studyCycle, ...remote.studyCycle };
-          if (remote.cycleOffScheduleAlert) this.cycleOffScheduleAlert = { ...this.cycleOffScheduleAlert, ...remote.cycleOffScheduleAlert };
+        if (error) throw error;
 
-          localStorage.setItem('af_study_data_v6', JSON.stringify(remote));
+        if (data && data.conteudo) {
+          const remote = typeof data.conteudo === 'string' ? JSON.parse(data.conteudo) : data.conteudo;
+          this.normalizeLoadedPayload(remote);
+          localStorage.setItem(LOCAL_KEY, JSON.stringify(this.buildStoragePayload()));
           this.lastSync = new Date();
           this.evaluateCycleAlertStatus();
         }
       } catch (e) {
         console.warn('Erro ao carregar do Supabase:', e);
+        this.lastSync = null;
       } finally {
         this.syncing = false;
         this.refreshIcons();
       }
+    },
+
+    async backgroundSync() {
+      if (!supabaseClient || this.syncing) return;
+      try {
+        const { data, error } = await supabaseClient
+          .from('dadosauditor')
+          .select('conteudo')
+          .eq('id', ROW_ID)
+          .single();
+
+        if (!error && data && data.conteudo) {
+          const remote = typeof data.conteudo === 'string' ? JSON.parse(data.conteudo) : data.conteudo;
+          const currentLocal = localStorage.getItem(LOCAL_KEY);
+          const remoteStr = JSON.stringify(remote);
+
+          if (currentLocal !== remoteStr && Array.isArray(remote.materias) && remote.materias.length > 0) {
+            this.normalizeLoadedPayload(remote);
+            localStorage.setItem(LOCAL_KEY, JSON.stringify(this.buildStoragePayload()));
+            this.lastSync = new Date();
+            this.refreshIcons();
+          }
+        }
+      } catch (e) {}
     },
 
     // ==================== TEMA E NAVEGAÇÃO ====================
@@ -355,23 +522,29 @@ function appData() {
       if (this.themeMode === 'dark') {
         html.classList.add('dark');
       } else {
+        this.themeMode = 'light';
         html.classList.remove('dark');
       }
-      localStorage.setItem('af_theme_mode', this.themeMode);
+      localStorage.setItem(THEME_KEY, this.themeMode);
       this.refreshIcons();
     },
 
     toggleTheme() {
       this.themeMode = this.themeMode === 'dark' ? 'light' : 'dark';
       this.applyTheme();
+      if (this.isLoaded) this.saveAll();
       if (this.showDetailedStatsModal) {
         this.updateStatsCharts();
       }
     },
 
     setActiveTab(tabId) {
+      if (tabId === 'estudos') tabId = 'questoes';
+      if (!['dashboard', 'materias', 'questoes', 'gargalos'].includes(tabId)) {
+        tabId = 'dashboard';
+      }
       this.activeTab = tabId;
-      localStorage.setItem('af_active_tab', tabId);
+      localStorage.setItem(TAB_KEY, tabId);
       this.refreshIcons();
     },
 
@@ -422,32 +595,57 @@ function appData() {
       return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     },
 
+    normalizeMateriaName(str) {
+      if (!str) return '';
+      let s = String(str)
+        .toUpperCase()
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g, '')
+        .replace(/[.,]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      if (s.includes('CONT') && (s.includes('PUB') || s.includes('PUP'))) {
+        return 'CONT PUBLICA';
+      }
+      return s;
+    },
+
+    isSameMateria(matNome, qMateria) {
+      if (!matNome || !qMateria) return false;
+      const targetNorm = this.normalizeMateriaName(matNome);
+      const qNorm = this.normalizeMateriaName(qMateria);
+      return qNorm === targetNorm || qNorm.includes(targetNorm) || targetNorm.includes(qNorm);
+    },
+
     getMateriaColor(matName) {
-      const found = this.materias.find(m => m.nome.toLowerCase() === (matName || '').toLowerCase());
+      const found = this.materias.find(m => this.isSameMateria(m.nome, matName));
       return found?.cor || '#6366f1';
     },
 
     getCustomProgressBarBg(pct) {
       const val = Number(pct) || 0;
       if (val >= 75) return 'bg-emerald-500';
-      if (val >= 50) return 'bg-amber-500';
+      if (val >= 45) return 'bg-amber-500';
       return 'bg-rose-500';
     },
 
     getCustomProgressBarText(pct) {
       const val = Number(pct) || 0;
-      if (val >= 75) return 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
-      if (val >= 50) return 'bg-amber-500/20 text-amber-300 border border-amber-500/30';
-      return 'bg-rose-500/20 text-rose-300 border border-rose-500/30';
+      if (val >= 75) return 'text-emerald-400 bg-emerald-500/10 border border-emerald-500/25';
+      if (val >= 45) return 'text-amber-400 bg-amber-500/10 border border-amber-500/25';
+      return 'text-rose-400 bg-rose-500/10 border border-rose-500/25';
     },
 
     // ==================== BUSCA RÁPIDA ====================
     onQuickSearchInput() {
+      this.materiaSearchQuery = this.quickSearchQuery;
       this.refreshIcons();
     },
 
     clearQuickSearch() {
       this.quickSearchQuery = '';
+      this.materiaSearchQuery = '';
       this.refreshIcons();
     },
 
@@ -547,12 +745,12 @@ function appData() {
 
     calcMatQuestions(mat) {
       return this.questoesRecords
-        .filter(r => (r.materia || '').toLowerCase() === mat.nome.toLowerCase())
+        .filter(r => this.isSameMateria(mat.nome, r.materia))
         .reduce((acc, r) => acc + (Number(r.total) || 0), 0);
     },
 
     calcMatAccuracy(mat) {
-      const recs = this.questoesRecords.filter(r => (r.materia || '').toLowerCase() === mat.nome.toLowerCase());
+      const recs = this.questoesRecords.filter(r => this.isSameMateria(mat.nome, r.materia));
       const total = recs.reduce((acc, r) => acc + (Number(r.total) || 0), 0);
       if (total === 0) return 0;
       const rights = recs.reduce((acc, r) => acc + (Number(r.acertos) || 0), 0);
@@ -574,7 +772,7 @@ function appData() {
       const firstDate = dates[0];
       const today = this.getTodayISO();
       const days = Math.max(1, this.diffDaysISO(firstDate, today) + 1);
-      const weeks = Math.max(1, Math.round(days / 7));
+      const weeks = (days / 7).toFixed(1);
       return { days, weeks };
     },
 
@@ -615,15 +813,15 @@ function appData() {
 
     calcExamPercent(exam) {
       if (!this.hasExamScore(exam)) return 0;
-      return Math.round((Number(exam.score) / Number(exam.maxScore)) * 100);
+      return Math.round(((Number(exam.score) / Number(exam.maxScore)) * 100) * 10) / 10;
     },
 
     openAddExamModal() {
       this.editingExamId = null;
       this.modalExamTitle = '';
-      this.modalExamDate = '';
+      this.modalExamDate = this.getTodayISO();
       this.modalExamScore = '';
-      this.modalExamMaxScore = '';
+      this.modalExamMaxScore = '100';
       this.modalExamWeakPoints = '';
       this.showExamModal = true;
       this.refreshIcons();
@@ -634,7 +832,7 @@ function appData() {
       this.modalExamTitle = exam.title || '';
       this.modalExamDate = exam.date || '';
       this.modalExamScore = exam.score ?? '';
-      this.modalExamMaxScore = exam.maxScore ?? '';
+      this.modalExamMaxScore = exam.maxScore ?? '100';
       this.modalExamWeakPoints = exam.weakPoints || '';
       this.showExamModal = true;
       this.refreshIcons();
@@ -650,7 +848,7 @@ function appData() {
             title: this.modalExamTitle.trim(),
             date: this.modalExamDate,
             score: this.modalExamScore,
-            maxScore: this.modalExamMaxScore,
+            maxScore: this.modalExamMaxScore || '100',
             weakPoints: this.modalExamWeakPoints
           };
         }
@@ -660,7 +858,7 @@ function appData() {
           title: this.modalExamTitle.trim(),
           date: this.modalExamDate,
           score: this.modalExamScore,
-          maxScore: this.modalExamMaxScore,
+          maxScore: this.modalExamMaxScore || '100',
           weakPoints: this.modalExamWeakPoints
         });
       }
@@ -749,9 +947,12 @@ function appData() {
 
     // ==================== GERENCIADOR DE MATÉRIAS E TÓPICOS ====================
     getFilteredMateriasGrid() {
-      const q = (this.materiaSearchQuery || '').trim().toLowerCase();
+      const q = (this.quickSearchQuery || this.materiaSearchQuery || '').trim().toLowerCase();
       if (!q) return this.materias;
-      return this.materias.filter(m => m.nome.toLowerCase().includes(q));
+      return this.materias.filter(m =>
+        m.nome.toLowerCase().includes(q) ||
+        (m.topicos || []).some(t => t.nome.toLowerCase().includes(q))
+      );
     },
 
     selectMateria(id) {
@@ -797,8 +998,11 @@ function appData() {
       if (this.editingMateriaId) {
         const mat = this.materias.find(m => m.id === this.editingMateriaId);
         if (mat) {
+          const oldName = mat.nome;
           mat.nome = nome;
           mat.cor = this.modalMateriaCor;
+          this.questoesRecords.forEach(q => { if (q.materia === oldName) q.materia = nome; });
+          this.gargalos.forEach(g => { if (g.materia === oldName) g.materia = nome; });
         }
       } else {
         const newMat = {
@@ -826,7 +1030,8 @@ function appData() {
 
     parseBulkTopics(rawText) {
       return rawText
-        .split(/\.(?=\s|$)|\n/)
+        .split(/\.(?=\s|$)|
+/)
         .map(s => s.trim())
         .filter(Boolean);
     },
@@ -842,8 +1047,8 @@ function appData() {
         mat.topicos.push({
           id: this.generateId('top'),
           nome: itemName,
-          status: 'pendente',
-          prioridade: 'normal',
+          status: 'estudar',
+          prioridade: 'media',
           eSubtopico: isSub,
           expandido: true
         });
@@ -883,51 +1088,47 @@ function appData() {
     },
 
     cycleStatus(topic) {
-      const order = ['pendente', 'andamento', 'revisao', 'concluido'];
-      const idx = order.indexOf(topic.status || 'pendente');
+      const order = ['estudar', 'estudando', 'concluido'];
+      const current = topic.status === 'pendente' ? 'estudar' : (topic.status || 'estudar');
+      const idx = order.indexOf(current);
       topic.status = order[(idx + 1) % order.length];
       this.saveAll();
     },
 
     getStatusLabel(status) {
-      const map = {
-        pendente: 'Pendente',
-        andamento: 'Em Estudo',
-        revisao: 'Revisão',
-        concluido: 'Concluído'
-      };
-      return map[status] || 'Pendente';
+      if (status === 'estudando' || status === 'andamento' || status === 'revisao') return '🟡 Estudando';
+      if (status === 'concluido') return '🟢 Concluído';
+      return '⚪ Estudar';
     },
 
     getStatusBadgeClass(status) {
-      const map = {
-        pendente: 'bg-slate-800 text-slate-300 border-slate-700',
-        andamento: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
-        revisao: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-        concluido: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-      };
-      return map[status] || map.pendente;
+      if (status === 'estudando' || status === 'andamento' || status === 'revisao') {
+        return 'bg-amber-500/10 text-amber-400 border-amber-500/30';
+      }
+      if (status === 'concluido') {
+        return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
+      }
+      return 'bg-slate-800 text-slate-300 border-slate-700';
     },
 
     cyclePriority(topic) {
-      const order = ['normal', 'alta', 'baixa'];
-      const idx = order.indexOf(topic.prioridade || 'normal');
+      const order = ['alta', 'media', 'baixa'];
+      const current = topic.prioridade === 'normal' ? 'media' : (topic.prioridade || 'media');
+      const idx = order.indexOf(current);
       topic.prioridade = order[(idx + 1) % order.length];
       this.saveAll();
     },
 
     getPriorityLabel(prio) {
-      const map = { normal: 'Normal', alta: 'Alta Prioridade', baixa: 'Baixa' };
-      return map[prio] || 'Normal';
+      if (prio === 'alta') return '🔥 Alta';
+      if (prio === 'baixa') return '🔹 Baixa';
+      return '⚖️ Média';
     },
 
     getPriorityBadgeClass(prio) {
-      const map = {
-        normal: 'bg-slate-800/80 text-slate-400 border-slate-700',
-        alta: 'bg-rose-500/20 text-rose-300 border-rose-500/40 font-bold',
-        baixa: 'bg-slate-900 text-slate-500 border-slate-800'
-      };
-      return map[prio] || map.normal;
+      if (prio === 'alta') return 'bg-rose-500/10 text-rose-400 border-rose-500/20';
+      if (prio === 'baixa') return 'bg-sky-500/10 text-sky-400 border-sky-500/20';
+      return 'bg-amber-500/10 text-amber-400 border-amber-500/20';
     },
 
     openAddSubtopicModal(parentTopic) {
@@ -952,8 +1153,8 @@ function appData() {
       const newSubs = items.map(name => ({
         id: this.generateId('top'),
         nome: name,
-        status: 'pendente',
-        prioridade: 'normal',
+        status: 'estudar',
+        prioridade: 'media',
         eSubtopico: true,
         expandido: true
       }));
@@ -1041,12 +1242,14 @@ function appData() {
     openStudyCycleModal() {
       this.draftCycle = JSON.parse(JSON.stringify({
         enabled: this.studyCycle.enabled,
+        startDate: this.studyCycle.startDate || this.getTodayISO(),
         microcycleDays: this.studyCycle.microcycleDays || 7,
         maxSubjectsPerDay: this.studyCycle.maxSubjectsPerDay || 3,
-        defaultIntervalDays: this.studyCycle.defaultIntervalDays || 3,
+        defaultIntervalDays: this.studyCycle.defaultIntervalDays || 7,
         endDate: this.studyCycle.endDate || '',
         selectedMaterias: Array.isArray(this.studyCycle.selectedMaterias) ? this.studyCycle.selectedMaterias : [],
-        customIntervals: this.studyCycle.customIntervals || {}
+        customIntervals: this.studyCycle.customIntervals || {},
+        dailyPlanByDate: {}
       }));
       this.showStudyCycleModal = true;
       this.refreshIcons();
@@ -1084,6 +1287,7 @@ function appData() {
       this.draftCycle.selectedMaterias = [];
       this.draftCycle.customIntervals = {};
       this.draftCycle.endDate = '';
+      this.draftCycle.dailyPlanByDate = {};
       this.saveStudyCycleModal();
     },
 
@@ -1096,7 +1300,7 @@ function appData() {
     },
 
     getSubjectCycleInterval(matName) {
-      return Math.max(1, Number(this.studyCycle.customIntervals?.[matName]) || Number(this.studyCycle.defaultIntervalDays) || 3);
+      return Math.max(1, Number(this.studyCycle.customIntervals?.[matName]) || Number(this.studyCycle.defaultIntervalDays) || 7);
     },
 
     isCycleExpired() {
@@ -1105,17 +1309,15 @@ function appData() {
     },
 
     getLastStudiedDateBefore(matName, targetDateISO) {
-      const targetLower = (matName || '').toLowerCase();
       const dates = this.questoesRecords
-        .filter(r => (r.materia || '').toLowerCase() === targetLower && r.data && r.data < targetDateISO)
+        .filter(r => this.isSameMateria(matName, r.materia) && r.data && r.data < targetDateISO)
         .map(r => r.data)
         .sort();
       return dates.length ? dates[dates.length - 1] : null;
     },
 
     isMateriaStudiedOnDate(matName, dateISO) {
-      const targetLower = (matName || '').toLowerCase();
-      return this.questoesRecords.some(r => (r.materia || '').toLowerCase() === targetLower && r.data === dateISO);
+      return this.questoesRecords.some(r => this.isSameMateria(matName, r.materia) && r.data === dateISO);
     },
 
     isSubjectAnticipatedOnDate(matName, dateISO) {
@@ -1134,7 +1336,6 @@ function appData() {
       const totalDays = Math.max(1, Number(this.studyCycle.microcycleDays) || 7);
       const maxPerDay = Math.max(1, Number(this.studyCycle.maxSubjectsPerDay) || 3);
 
-      // Rastrea a última ocorrência simulada (partindo dos registros reais anteriores a hoje)
       const lastOccurrence = {};
       for (const mName of this.studyCycle.selectedMaterias) {
         lastOccurrence[mName] = this.getLastStudiedDateBefore(mName, today);
@@ -1147,11 +1348,9 @@ function appData() {
           continue;
         }
 
-        // Identifica matérias já registradas neste dia
         const alreadyStudiedToday = this.studyCycle.selectedMaterias.filter(m => this.isMateriaStudiedOnDate(m, dateISO));
         const chosen = [...alreadyStudiedToday];
 
-        // Candidatas que atingiram seu intervalo
         const eligible = [];
         for (const mName of this.studyCycle.selectedMaterias) {
           if (chosen.includes(mName)) continue;
@@ -1168,7 +1367,6 @@ function appData() {
           }
         }
 
-        // Prioriza as mais antigas (maior tempo sem estudar)
         eligible.sort((a, b) => {
           if (b.daysSince !== a.daysSince) return b.daysSince - a.daysSince;
           return a.lastDate.localeCompare(b.lastDate);
@@ -1250,15 +1448,16 @@ function appData() {
       }
 
       if (newlyStudiedMateria && recordDate === today) {
-        const isPlanned = plannedToday.some(m => m.toLowerCase() === newlyStudiedMateria.toLowerCase());
+        const isPlanned = plannedToday.some(m => this.isSameMateria(m, newlyStudiedMateria));
         if (!isPlanned) {
           this.cycleOffScheduleAlert = {
             active: true,
             studiedMateria: newlyStudiedMateria,
-            date: today
+            date: today,
+            targetDate: today
           };
         }
-      } else if (this.cycleOffScheduleAlert.active && this.cycleOffScheduleAlert.date !== today) {
+      } else if (this.cycleOffScheduleAlert.active && (this.cycleOffScheduleAlert.date || this.cycleOffScheduleAlert.targetDate) !== today) {
         this.cycleOffScheduleAlert.active = false;
       }
     },
@@ -1341,9 +1540,15 @@ function appData() {
         byMateria[mat].totalQuestoes += qTot;
         byMateria[mat].totalAcertos += qAcc;
 
-        const linkedGargalo = rec.gargaloId ? this.gargalos.find(g => g.id === rec.gargaloId) : null;
+        const linkedGargalo = this.gargalos.find(g =>
+          g.id === rec.gargaloId ||
+          g.questaoId === rec.id ||
+          (rec.anotacao && g.materia === rec.materia && g.descricao === rec.anotacao && g.dataCriacao === rec.data)
+        );
+
         byMateria[mat].items.push({
           ...rec,
+          gargaloId: linkedGargalo ? linkedGargalo.id : (rec.gargaloId || null),
           bottleneckResolved: linkedGargalo ? !!linkedGargalo.resolvido : false
         });
       }
@@ -1378,11 +1583,12 @@ function appData() {
       this.editingQuestaoId = null;
       this.modalQuestaoData = dateISO || this.getTodayISO();
       this.modalQuestaoTipo = 'Resolução de Questões';
-      this.modalQuestaoMateria = this.materias[0]?.nome || '';
+      const pending = this.getSubjectsForDate(this.modalQuestaoData).filter(m => !this.isMateriaStudiedOnDate(m, this.modalQuestaoData));
+      this.modalQuestaoMateria = pending[0] || this.materias[0]?.nome || '';
       this.modalQuestaoItens = [{
         assunto: '',
-        total: 0,
-        acertos: 0,
+        total: '',
+        acertos: '',
         anotacao: '',
         isGargalo: false
       }];
@@ -1395,12 +1601,17 @@ function appData() {
       this.modalQuestaoData = item.data || this.getTodayISO();
       this.modalQuestaoTipo = item.tipo || 'Resolução de Questões';
       this.modalQuestaoMateria = item.materia || this.materias[0]?.nome || '';
+      const linkedGargalo = this.gargalos.find(g =>
+        g.id === item.gargaloId ||
+        g.questaoId === item.id ||
+        (item.anotacao && g.materia === item.materia && g.descricao === item.anotacao && g.dataCriacao === item.data)
+      );
       this.modalQuestaoItens = [{
         assunto: item.assunto || '',
-        total: Number(item.total) || 0,
-        acertos: Number(item.acertos) || 0,
+        total: item.total || '',
+        acertos: item.acertos || '',
         anotacao: item.anotacao || '',
-        isGargalo: !!item.gargaloId
+        isGargalo: !!linkedGargalo
       }];
       this.showQuestaoModal = true;
       this.refreshIcons();
@@ -1409,8 +1620,8 @@ function appData() {
     addQuestaoModalItem() {
       this.modalQuestaoItens.push({
         assunto: '',
-        total: 0,
-        acertos: 0,
+        total: '',
+        acertos: '',
         anotacao: '',
         isGargalo: false
       });
@@ -1435,17 +1646,19 @@ function appData() {
 
           if (it.isGargalo && !gargaloId) {
             gargaloId = this.generateId('gar');
-            this.gargalos.push({
+            this.gargalos.unshift({
               id: gargaloId,
+              questaoId: prev.id,
               materia: this.modalQuestaoMateria,
-              titulo: it.assunto.trim() || 'Revisão de Estudo',
+              titulo: it.assunto.trim() ? `Revisão: ${it.assunto.trim()}` : `Dúvida em ${this.modalQuestaoMateria}`,
               descricao: it.anotacao.trim() || 'Marcado como gargalo no registro de estudos.',
               dataCriacao: this.modalQuestaoData,
               resolvido: false,
+              dataConclusao: null,
               dataResolucao: null
             });
           } else if (!it.isGargalo && gargaloId) {
-            this.gargalos = this.gargalos.filter(g => g.id !== gargaloId);
+            this.gargalos = this.gargalos.filter(g => g.id !== gargaloId && g.questaoId !== prev.id);
             gargaloId = null;
           }
 
@@ -1463,22 +1676,25 @@ function appData() {
         }
       } else {
         for (const it of this.modalQuestaoItens) {
+          const newQId = this.generateId('qst');
           let gargaloId = null;
           if (it.isGargalo) {
             gargaloId = this.generateId('gar');
-            this.gargalos.push({
+            this.gargalos.unshift({
               id: gargaloId,
+              questaoId: newQId,
               materia: this.modalQuestaoMateria,
-              titulo: it.assunto.trim() || 'Revisão de Estudo',
+              titulo: it.assunto.trim() ? `Revisão: ${it.assunto.trim()}` : `Dúvida em ${this.modalQuestaoMateria}`,
               descricao: it.anotacao.trim() || 'Marcado como gargalo no registro de estudos.',
               dataCriacao: this.modalQuestaoData,
               resolvido: false,
+              dataConclusao: null,
               dataResolucao: null
             });
           }
 
-          this.questoesRecords.push({
-            id: this.generateId('qst'),
+          this.questoesRecords.unshift({
+            id: newQId,
             data: this.modalQuestaoData,
             tipo: this.modalQuestaoTipo,
             materia: this.modalQuestaoMateria,
@@ -1500,6 +1716,7 @@ function appData() {
 
     deleteQuestaoRecord(id) {
       this.questoesRecords = this.questoesRecords.filter(r => r.id !== id);
+      this.gargalos = this.gargalos.filter(g => g.questaoId !== id);
       this.evaluateCycleAlertStatus();
       this.saveAll();
       this.refreshIcons();
@@ -1545,8 +1762,9 @@ function appData() {
             const materia = String(row.Materia || row.Matéria || row.materia || '').trim();
             if (!materia) continue;
 
-            this.questoesRecords.push({
+            this.questoesRecords.unshift({
               id: this.generateId('qst'),
+              importId: batchId,
               importBatchId: batchId,
               data: rawDate,
               materia,
@@ -1576,7 +1794,7 @@ function appData() {
 
     undoLastImport() {
       if (!this.lastImportId) return;
-      this.questoesRecords = this.questoesRecords.filter(r => r.importBatchId !== this.lastImportId);
+      this.questoesRecords = this.questoesRecords.filter(r => r.importId !== this.lastImportId && r.importBatchId !== this.lastImportId);
       this.lastImportId = null;
       this.saveAll();
       this.refreshIcons();
@@ -1596,7 +1814,7 @@ function appData() {
 
     getSelectedPopupBottlenecks() {
       if (!this.selectedPopupBottleneckMateria) return [];
-      return this.gargalos.filter(g => !g.resolvido && g.materia === this.selectedPopupBottleneckMateria);
+      return this.gargalos.filter(g => !g.resolvido && (g.materia || 'Geral') === this.selectedPopupBottleneckMateria);
     },
 
     getGargalosGroupedByMateria(resolvedState) {
@@ -1624,7 +1842,7 @@ function appData() {
 
       for (const g of resolved) {
         const mat = g.materia || 'Geral';
-        const resDate = g.dataResolucao || g.dataCriacao || this.getTodayISO();
+        const resDate = g.dataConclusao || g.dataResolucao || g.dataCriacao || this.getTodayISO();
 
         if (!map[mat]) {
           map[mat] = {
@@ -1660,13 +1878,14 @@ function appData() {
 
     saveNewGargalo() {
       if (!this.modalGargaloTitulo.trim()) return;
-      this.gargalos.push({
+      this.gargalos.unshift({
         id: this.generateId('gar'),
         materia: this.modalGargaloMateria || 'Geral',
         titulo: this.modalGargaloTitulo.trim(),
         descricao: this.modalGargaloDesc.trim(),
         dataCriacao: this.getTodayISO(),
         resolvido: false,
+        dataConclusao: null,
         dataResolucao: null
       });
       this.showGargaloModal = false;
@@ -1684,8 +1903,10 @@ function appData() {
     confirmResolveGargalo() {
       const g = this.gargalos.find(item => item.id === this.resolvingGargaloId);
       if (g) {
+        const dt = this.modalResolveData || this.getTodayISO();
         g.resolvido = true;
-        g.dataResolucao = this.modalResolveData || this.getTodayISO();
+        g.dataConclusao = dt;
+        g.dataResolucao = dt;
         this.saveAll();
       }
       this.showResolveGargaloModal = false;
@@ -1695,8 +1916,10 @@ function appData() {
     resolveBottleneckFromCard(id) {
       const g = this.gargalos.find(item => item.id === id);
       if (g) {
+        const dt = this.getTodayISO();
         g.resolvido = true;
-        g.dataResolucao = this.getTodayISO();
+        g.dataConclusao = dt;
+        g.dataResolucao = dt;
         this.saveAll();
       }
       const remaining = this.getActiveBottleneckSubjects();
@@ -1736,7 +1959,7 @@ function appData() {
     getFilteredStatsRecords() {
       let recs = this.questoesRecords.filter(r => (Number(r.total) || 0) > 0);
       if (this.statsSelectedMateria !== 'ALL') {
-        recs = recs.filter(r => (r.materia || '').toLowerCase() === this.statsSelectedMateria.toLowerCase());
+        recs = recs.filter(r => this.isSameMateria(this.statsSelectedMateria, r.materia));
       }
       if (this.statsPeriod !== 'all') {
         const days = parseInt(this.statsPeriod, 10) || 30;
